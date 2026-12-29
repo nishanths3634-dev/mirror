@@ -41,11 +41,53 @@ const mirrors = [
   { x1: 560, y1: 430, x2: 600, y2: 390 },
   { x1: 658, y1: 185, x2: 658, y2: 275, wallMounted: true },
 ];
-const phantoms = [
-  { x: 355, y: 400, radius: 18 },
-  { x: 580, y: 230, radius: 18 },
+const enemies = [
+  {
+    type: "wraith",
+    label: "WRAITH",
+    x: 355,
+    y: 400,
+    anchorX: 355,
+    anchorY: 400,
+    radius: 18,
+    phase: 0,
+  },
+  {
+    type: "stalker",
+    label: "STALKER",
+    x: 580,
+    y: 230,
+    anchorX: 580,
+    anchorY: 230,
+    patrolAxis: "x",
+    patrolMin: 535,
+    patrolMax: 625,
+    patrolDirection: 1,
+    alertRange: 190,
+    speed: 76,
+    velocityX: 0,
+    velocityY: 0,
+    radius: 17,
+  },
+  {
+    type: "hunter",
+    label: "HUNTER",
+    x: 820,
+    y: 470,
+    anchorX: 820,
+    anchorY: 470,
+    patrolAxis: "y",
+    patrolMin: 420,
+    patrolMax: 575,
+    patrolDirection: 1,
+    alertRange: 540,
+    speed: 128,
+    velocityX: 0,
+    velocityY: 0,
+    radius: 19,
+  },
 ];
-const banishedPhantoms = new Set();
+const banishedEnemies = new Set();
 const pressureSwitches = [
   { x: 120, y: 205, radius: 22, label: "A", activated: false },
   { x: 560, y: 455, radius: 22, label: "B", activated: false },
@@ -161,10 +203,10 @@ function update(deltaTime) {
 
   for (let pass = 0; pass < 3; pass += 1) {
     for (const obstacle of colliders) {
-      resolveCollision(obstacle);
+      resolveCollision(player, obstacle);
     }
     if (!exitUnlocked) {
-      resolveCollision(exitDoor);
+      resolveCollision(player, exitDoor);
     }
   }
 
@@ -179,6 +221,7 @@ function update(deltaTime) {
   }
 
   collectPickups();
+  updateEnemies(deltaTime);
   if (remainingTime <= 0) {
     hasTimedOut = true;
     pressedKeys.clear();
@@ -189,6 +232,79 @@ function update(deltaTime) {
   if (exitUnlocked && player.x >= canvas.width - player.radius - 5 && player.y >= 290 && player.y <= 350) {
     hasExited = true;
   }
+}
+
+function updateEnemies(deltaTime) {
+  for (const enemy of enemies) {
+    if (banishedEnemies.has(enemy)) {
+      continue;
+    }
+
+    if (enemy.type === "wraith") {
+      enemy.x = enemy.anchorX + Math.sin(elapsedTime * 0.8 + enemy.phase) * 38;
+      enemy.y = enemy.anchorY + Math.cos(elapsedTime * 1.1 + enemy.phase) * 24;
+      continue;
+    }
+
+    const distance = Math.hypot(player.x - enemy.x, player.y - enemy.y);
+    const nearestObstacle = distance > 0
+      ? findNearestObstacleHit(
+        enemy.x,
+        enemy.y,
+        (player.x - enemy.x) / distance,
+        (player.y - enemy.y) / distance,
+      )
+      : null;
+    const canSeePlayer = nearestObstacle === null || nearestObstacle.distance >= distance;
+
+    if (distance <= enemy.alertRange && canSeePlayer) {
+      moveEnemy(enemy, player.x - enemy.x, player.y - enemy.y, enemy.speed, deltaTime);
+    } else {
+      patrolEnemy(enemy, deltaTime);
+    }
+  }
+}
+
+function moveEnemy(enemy, directionX, directionY, speed, deltaTime) {
+  const directionLength = Math.hypot(directionX, directionY);
+  const targetVelocityX = directionLength > 0 ? directionX / directionLength * speed : 0;
+  const targetVelocityY = directionLength > 0 ? directionY / directionLength * speed : 0;
+  const response = 1 - Math.exp(-7 * deltaTime);
+  enemy.velocityX += (targetVelocityX - enemy.velocityX) * response;
+  enemy.velocityY += (targetVelocityY - enemy.velocityY) * response;
+  enemy.x += enemy.velocityX * deltaTime;
+  enemy.y += enemy.velocityY * deltaTime;
+
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (const obstacle of colliders) {
+      resolveCollision(enemy, obstacle);
+    }
+    if (!exitUnlocked) {
+      resolveCollision(enemy, exitDoor);
+    }
+  }
+}
+
+function patrolEnemy(enemy, deltaTime) {
+  const axis = enemy.patrolAxis;
+  const velocity = enemy.patrolDirection * 36 * deltaTime;
+
+  if (axis === "x") {
+    enemy.x = Math.max(enemy.patrolMin, Math.min(enemy.patrolMax, enemy.x + velocity));
+    if (enemy.x === enemy.patrolMin || enemy.x === enemy.patrolMax) {
+      enemy.patrolDirection *= -1;
+    }
+    enemy.y = enemy.anchorY;
+  } else {
+    enemy.y = Math.max(enemy.patrolMin, Math.min(enemy.patrolMax, enemy.y + velocity));
+    if (enemy.y === enemy.patrolMin || enemy.y === enemy.patrolMax) {
+      enemy.patrolDirection *= -1;
+    }
+    enemy.x = enemy.anchorX;
+  }
+
+  enemy.velocityX = 0;
+  enemy.velocityY = 0;
 }
 
 function collectPickups() {
@@ -228,13 +344,13 @@ function pullLever() {
   return true;
 }
 
-function resolveCollision(obstacle) {
-  const closestX = Math.max(obstacle.x, Math.min(player.x, obstacle.x + obstacle.width));
-  const closestY = Math.max(obstacle.y, Math.min(player.y, obstacle.y + obstacle.height));
-  const offsetX = player.x - closestX;
-  const offsetY = player.y - closestY;
+function resolveCollision(circle, obstacle) {
+  const closestX = Math.max(obstacle.x, Math.min(circle.x, obstacle.x + obstacle.width));
+  const closestY = Math.max(obstacle.y, Math.min(circle.y, obstacle.y + obstacle.height));
+  const offsetX = circle.x - closestX;
+  const offsetY = circle.y - closestY;
   const distanceSquared = offsetX * offsetX + offsetY * offsetY;
-  const radiusSquared = player.radius * player.radius;
+  const radiusSquared = circle.radius * circle.radius;
 
   if (distanceSquared >= radiusSquared) {
     return;
@@ -242,35 +358,35 @@ function resolveCollision(obstacle) {
 
   if (distanceSquared === 0) {
     const distances = [
-      { distance: player.x - obstacle.x, x: -1, y: 0 },
-      { distance: obstacle.x + obstacle.width - player.x, x: 1, y: 0 },
-      { distance: player.y - obstacle.y, x: 0, y: -1 },
-      { distance: obstacle.y + obstacle.height - player.y, x: 0, y: 1 },
+      { distance: circle.x - obstacle.x, x: -1, y: 0 },
+      { distance: obstacle.x + obstacle.width - circle.x, x: 1, y: 0 },
+      { distance: circle.y - obstacle.y, x: 0, y: -1 },
+      { distance: obstacle.y + obstacle.height - circle.y, x: 0, y: 1 },
     ];
     const nearestSide = distances.reduce((nearest, side) =>
       side.distance < nearest.distance ? side : nearest
     );
 
-    player.x += nearestSide.x * (nearestSide.distance + player.radius);
-    player.y += nearestSide.y * (nearestSide.distance + player.radius);
-    stopVelocityInto(nearestSide.x, nearestSide.y);
+    circle.x += nearestSide.x * (nearestSide.distance + circle.radius);
+    circle.y += nearestSide.y * (nearestSide.distance + circle.radius);
+    stopVelocityInto(circle, nearestSide.x, nearestSide.y);
     return;
   }
 
   const distance = Math.sqrt(distanceSquared);
   const normalX = offsetX / distance;
   const normalY = offsetY / distance;
-  const penetration = player.radius - distance;
-  player.x += normalX * penetration;
-  player.y += normalY * penetration;
-  stopVelocityInto(normalX, normalY);
+  const penetration = circle.radius - distance;
+  circle.x += normalX * penetration;
+  circle.y += normalY * penetration;
+  stopVelocityInto(circle, normalX, normalY);
 }
 
-function stopVelocityInto(normalX, normalY) {
-  const velocityIntoObstacle = player.velocityX * normalX + player.velocityY * normalY;
+function stopVelocityInto(circle, normalX, normalY) {
+  const velocityIntoObstacle = circle.velocityX * normalX + circle.velocityY * normalY;
   if (velocityIntoObstacle < 0) {
-    player.velocityX -= velocityIntoObstacle * normalX;
-    player.velocityY -= velocityIntoObstacle * normalY;
+    circle.velocityX -= velocityIntoObstacle * normalX;
+    circle.velocityY -= velocityIntoObstacle * normalY;
   }
 }
 
