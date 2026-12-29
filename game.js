@@ -39,6 +39,7 @@ const glassBarriers = [
 const mirrors = [
   { x1: 335, y1: 230, x2: 375, y2: 270 },
   { x1: 560, y1: 430, x2: 600, y2: 390 },
+  { x1: 658, y1: 185, x2: 658, y2: 275, wallMounted: true },
 ];
 const colliders = [...walls, ...glassBarriers];
 const rayObstacles = [
@@ -331,6 +332,15 @@ function drawGlassBarrier(barrier) {
 function drawMirror(mirror) {
   context.save();
   context.lineCap = "round";
+
+  if (mirror.wallMounted) {
+    context.fillStyle = "#252b36";
+    context.fillRect(mirror.x1 - 7, mirror.y1 - 8, 14, mirror.y2 - mirror.y1 + 16);
+    context.strokeStyle = "#d6aa61";
+    context.lineWidth = 2;
+    context.strokeRect(mirror.x1 - 7, mirror.y1 - 8, 14, mirror.y2 - mirror.y1 + 16);
+  }
+
   context.shadowColor = "rgba(152, 235, 255, 0.8)";
   context.shadowBlur = 10;
   context.beginPath();
@@ -348,9 +358,9 @@ function drawMirror(mirror) {
 function drawRay(segments) {
   context.save();
   context.lineCap = "round";
-  context.lineWidth = 2;
+  context.lineWidth = 3;
   context.shadowColor = "rgba(244, 201, 93, 0.75)";
-  context.shadowBlur = 8;
+  context.shadowBlur = 14;
 
   for (const segment of segments) {
     context.beginPath();
