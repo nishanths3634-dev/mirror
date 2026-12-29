@@ -86,6 +86,40 @@ const enemies = [
     velocityY: 0,
     radius: 19,
   },
+  {
+    type: "stalker",
+    label: "STALKER II",
+    x: 590,
+    y: 480,
+    anchorX: 590,
+    anchorY: 480,
+    patrolAxis: "x",
+    patrolMin: 565,
+    patrolMax: 620,
+    patrolDirection: -1,
+    alertRange: 190,
+    speed: 76,
+    velocityX: 0,
+    velocityY: 0,
+    radius: 17,
+  },
+  {
+    type: "hunter",
+    label: "HUNTER II",
+    x: 850,
+    y: 220,
+    anchorX: 850,
+    anchorY: 220,
+    patrolAxis: "y",
+    patrolMin: 180,
+    patrolMax: 270,
+    patrolDirection: 1,
+    alertRange: 540,
+    speed: 128,
+    velocityX: 0,
+    velocityY: 0,
+    radius: 19,
+  },
 ];
 const banishedEnemies = new Set();
 const pressureSwitches = [
@@ -96,6 +130,8 @@ const mirrorChargeShards = [
   { x: 120, y: 320, radius: 12, collected: false },
   { x: 370, y: 320, radius: 12, collected: false },
   { x: 560, y: 455, radius: 12, collected: false },
+  { x: 620, y: 450, radius: 12, collected: false },
+  { x: 820, y: 280, radius: 12, collected: false },
 ];
 const timeBonuses = [
   { x: 300, y: 420, radius: 14, seconds: 15, collected: false },
@@ -116,7 +152,7 @@ const MAX_RAY_REFLECTIONS = 8;
 const MAX_RAY_DISTANCE = Math.hypot(canvas.width, canvas.height) * 2;
 const RAY_EPSILON = 0.01;
 const RAY_PARALLEL_EPSILON = 1e-9;
-const MAX_MIRROR_CHARGE = 3;
+const MAX_MIRROR_CHARGE = 5;
 const MIRROR_BOUNCE_TIME_BONUS = 5;
 const MAX_GAME_TIME = 180;
 let previousTime = null;
@@ -126,6 +162,7 @@ let hasTimedOut = false;
 let mirrorCharge = 0;
 let remainingTime = 120;
 let elapsedTime = 0;
+let score = 0;
 
 window.addEventListener("keydown", (event) => {
   if (event.code === "Space") {
@@ -232,6 +269,7 @@ function update(deltaTime) {
   exitUnlocked = lever.activated && pressureSwitches.every((pressureSwitch) => pressureSwitch.activated);
   if (exitUnlocked && player.x >= canvas.width - player.radius - 5 && player.y >= 290 && player.y <= 350) {
     hasExited = true;
+    score += 500;
   }
 }
 
@@ -314,6 +352,7 @@ function collectPickups() {
     ) {
       shard.collected = true;
       mirrorCharge += 1;
+      score += 25;
     }
   }
 
@@ -324,6 +363,7 @@ function collectPickups() {
     ) {
       bonus.collected = true;
       remainingTime = Math.min(MAX_GAME_TIME, remainingTime + bonus.seconds);
+      score += 50;
     }
   }
 }
@@ -580,6 +620,7 @@ function banishReflectedEnemies() {
       banishedEnemies.add(enemy);
       mirrorCharge -= 1;
       banishedCount += 1;
+      score += 100;
     }
   }
 
@@ -862,6 +903,41 @@ function drawExit() {
   context.fillText(exitUnlocked ? "EXIT" : "LOCKED", canvas.width - 90, canvas.height / 2 + 5);
 }
 
+function drawHud() {
+  const activatedSwitches = pressureSwitches.filter((pressureSwitch) => pressureSwitch.activated).length;
+  const remainingEnemies = enemies.length - banishedEnemies.size;
+  const barX = 112;
+  const barY = 54;
+  const barWidth = 180;
+  const barHeight = 12;
+
+  context.fillStyle = "rgba(8, 12, 20, 0.84)";
+  context.fillRect(16, 10, canvas.width - 32, 72);
+  context.strokeStyle = "#495364";
+  context.lineWidth = 1;
+  context.strokeRect(16, 10, canvas.width - 32, 72);
+  context.fillStyle = "#edf1f7";
+  context.font = "bold 14px system-ui, sans-serif";
+  context.fillText(`SCORE ${score}`, 30, 36);
+  context.fillText(`ENEMIES ${remainingEnemies}/${enemies.length}`, 155, 36);
+  context.fillText(`MIRRORS ${mirrors.length}`, 330, 36);
+  context.fillText(`SWITCHES ${activatedSwitches}/${pressureSwitches.length}`, 455, 36);
+  context.fillStyle = remainingTime <= 20 ? "#ff8593" : "#a8ffda";
+  context.fillText(`TIME ${Math.ceil(remainingTime)}s`, 820, 36);
+
+  context.fillStyle = "#c3c8d1";
+  context.font = "bold 11px system-ui, sans-serif";
+  context.fillText("CHARGE", 30, 65);
+  context.fillStyle = "#26303a";
+  context.fillRect(barX, barY, barWidth, barHeight);
+  context.fillStyle = mirrorCharge > 0 ? "#63d6e8" : "#5d6570";
+  context.fillRect(barX, barY, barWidth * mirrorCharge / MAX_MIRROR_CHARGE, barHeight);
+  context.strokeStyle = "#8793a3";
+  context.strokeRect(barX, barY, barWidth, barHeight);
+  context.fillStyle = "#e5e9f0";
+  context.fillText(`${mirrorCharge}/${MAX_MIRROR_CHARGE}`, barX + barWidth + 10, 65);
+}
+
 function render() {
   context.clearRect(0, 0, canvas.width, canvas.height);
   drawFloor();
@@ -932,23 +1008,14 @@ function render() {
   context.lineTo(mouse.x, mouse.y + 13);
   context.stroke();
 
+  drawHud();
+
   context.fillStyle = "#a7a7b7";
   context.font = "14px system-ui, sans-serif";
   context.fillText(
-    "WASD move  ·  Mouse aim  ·  Space / click banish  ·  Reflected beams reveal Wraith, Stalker, Hunter",
+    "WASD move  ·  Mouse aim  ·  Space / click banish  ·  Step on A/B, use E at lever  ·  Reflections reveal enemies",
     20,
     canvas.height - 20,
-  );
-  const activatedSwitches = pressureSwitches.filter((pressureSwitch) => pressureSwitch.activated).length;
-  context.fillText(
-    `Charge ${mirrorCharge}/${MAX_MIRROR_CHARGE}  ·  ${Math.ceil(remainingTime)}s`,
-    canvas.width - 180,
-    24,
-  );
-  context.fillText(
-    `Banished ${banishedEnemies.size}/${enemies.length}  ·  Switches ${activatedSwitches}/${pressureSwitches.length}`,
-    canvas.width - 295,
-    46,
   );
 
   if (hasExited) {
