@@ -5,7 +5,26 @@ if (!context) {
   throw new Error("This browser does not support the 2D canvas API.");
 }
 
-const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+const {
+  walls,
+  glassBarriers,
+  mirrors,
+  enemies,
+  initialEnemyStates,
+  tutorialMirrors,
+  tutorialEnemies,
+  banishedEnemies,
+  pressureSwitches,
+  mirrorChargeShards,
+  timeBonuses,
+  falseReflections,
+  decoys,
+  lever,
+  exitDoor,
+  colliders,
+  rayObstacles,
+} = globalThis.MirrorLevel.createLevel(canvas.width, canvas.height);
+
 const movementKeys = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const pressedKeys = new Set();
 const player = {
@@ -22,239 +41,6 @@ const mouse = {
 };
 let lastPointerClientX = null;
 let lastPointerClientY = null;
-const walls = [
-  { x: 0, y: 0, width: canvas.width, height: 20 },
-  { x: 0, y: canvas.height - 20, width: canvas.width, height: 20 },
-  { x: 0, y: 0, width: 20, height: canvas.height },
-  { x: canvas.width - 20, y: 0, width: 20, height: 265 },
-  { x: canvas.width - 20, y: 375, width: 20, height: canvas.height - 375 },
-  { x: 198, y: 90, width: 22, height: 190 },
-  { x: 198, y: 360, width: 22, height: 210 },
-  { x: 295, y: 112, width: 210, height: 22 },
-  { x: 285, y: 510, width: 260, height: 22 },
-  { x: 660, y: 145, width: 22, height: 170 },
-  { x: 730, y: 365, width: 22, height: 170 },
-];
-const glassBarriers = [
-  { x: 465, y: 95, width: 20, height: 180 },
-  { x: 465, y: 365, width: 20, height: 180 },
-];
-const mirrors = [
-  { x1: 335, y1: 230, x2: 375, y2: 270, rotationSpeed: 0.38 },
-  { x1: 560, y1: 430, x2: 600, y2: 390, rotationSpeed: -0.27 },
-  { x1: 658, y1: 185, x2: 658, y2: 275, wallMounted: true },
-];
-const enemies = [
-  {
-    type: "wraith",
-    label: "WRAITH",
-    x: 355,
-    y: 400,
-    anchorX: 355,
-    anchorY: 400,
-    radius: 18,
-    phase: 0,
-  },
-  {
-    type: "stalker",
-    label: "STALKER",
-    x: 580,
-    y: 230,
-    anchorX: 580,
-    anchorY: 230,
-    patrolAxis: "x",
-    patrolMin: 535,
-    patrolMax: 625,
-    patrolDirection: 1,
-    alertRange: 200,
-    speed: 82,
-    velocityX: 0,
-    velocityY: 0,
-    radius: 17,
-    lastSeenX: 580,
-    lastSeenY: 230,
-    searchTime: 0,
-    memoryDuration: 3.8,
-  },
-  {
-    type: "stalker",
-    label: "STALKER",
-    x: 590,
-    y: 335,
-    anchorX: 590,
-    anchorY: 335,
-    patrolAxis: "x",
-    patrolMin: 550,
-    patrolMax: 625,
-    patrolDirection: -1,
-    alertRange: 260,
-    speed: 92,
-    velocityX: 0,
-    velocityY: 0,
-    radius: 17,
-    lastSeenX: 590,
-    lastSeenY: 335,
-    searchTime: 0,
-    memoryDuration: 4,
-  },
-  {
-    type: "hunter",
-    label: "HUNTER",
-    x: 820,
-    y: 470,
-    anchorX: 820,
-    anchorY: 470,
-    patrolAxis: "y",
-    patrolMin: 420,
-    patrolMax: 575,
-    patrolDirection: 1,
-    alertRange: 540,
-    speed: 135,
-    velocityX: 0,
-    velocityY: 0,
-    radius: 19,
-  },
-  {
-    type: "wraith",
-    label: "WRAITH",
-    x: 300,
-    y: 305,
-    anchorX: 300,
-    anchorY: 305,
-    radius: 18,
-    phase: 1.4,
-  },
-  {
-    type: "wraith",
-    label: "WRAITH",
-    x: 790,
-    y: 300,
-    anchorX: 790,
-    anchorY: 300,
-    radius: 18,
-    phase: 2.2,
-  },
-  {
-    type: "stalker",
-    label: "STALKER",
-    x: 90,
-    y: 490,
-    anchorX: 90,
-    anchorY: 490,
-    patrolAxis: "y",
-    patrolMin: 425,
-    patrolMax: 555,
-    patrolDirection: -1,
-    alertRange: 230,
-    speed: 96,
-    velocityX: 0,
-    velocityY: 0,
-    radius: 17,
-    lastSeenX: 90,
-    lastSeenY: 490,
-    searchTime: 0,
-    memoryDuration: 4.5,
-  },
-  {
-    type: "stalker",
-    label: "STALKER",
-    x: 820,
-    y: 90,
-    anchorX: 820,
-    anchorY: 90,
-    patrolAxis: "x",
-    patrolMin: 760,
-    patrolMax: 885,
-    patrolDirection: -1,
-    alertRange: 300,
-    speed: 100,
-    velocityX: 0,
-    velocityY: 0,
-    radius: 17,
-    lastSeenX: 820,
-    lastSeenY: 90,
-    searchTime: 0,
-    memoryDuration: 4.8,
-  },
-  {
-    type: "hunter",
-    label: "HUNTER",
-    x: 560,
-    y: 100,
-    anchorX: 560,
-    anchorY: 100,
-    patrolAxis: "x",
-    patrolMin: 520,
-    patrolMax: 625,
-    patrolDirection: 1,
-    alertRange: 580,
-    speed: 148,
-    velocityX: 0,
-    velocityY: 0,
-    radius: 19,
-  },
-];
-const initialEnemyStates = enemies.map((enemy) => ({ ...enemy }));
-const tutorialMirrors = [mirrors[0]];
-const tutorialEnemies = [
-  {
-    type: "wraith",
-    label: "WRAITH",
-    x: 355,
-    y: 400,
-    radius: 18,
-  },
-  {
-    type: "stalker",
-    label: "STALKER",
-    x: 355,
-    y: 470,
-    radius: 17,
-  },
-];
-const banishedEnemies = new Set();
-const pressureSwitches = [
-  { x: 120, y: 205, radius: 22, label: "A", activated: false },
-  { x: 560, y: 455, radius: 22, label: "B", activated: false },
-  { x: 835, y: 210, radius: 22, label: "C", activated: false },
-];
-const mirrorChargeShards = [
-  { x: 120, y: 320, radius: 12, collected: false },
-  { x: 370, y: 320, radius: 12, collected: false },
-  { x: 560, y: 455, radius: 12, collected: false },
-  { x: 530, y: 335, radius: 12, collected: false },
-  { x: 75, y: 100, radius: 12, collected: false },
-  { x: 330, y: 180, radius: 12, collected: false },
-  { x: 420, y: 450, radius: 12, collected: false },
-  { x: 600, y: 120, radius: 12, collected: false },
-  { x: 700, y: 100, radius: 12, collected: false },
-  { x: 880, y: 300, radius: 12, collected: false },
-  { x: 820, y: 570, radius: 12, collected: false },
-  { x: 250, y: 430, radius: 12, collected: false },
-];
-const timeBonuses = [
-  { x: 300, y: 420, radius: 14, seconds: 15, collected: false },
-  { x: 620, y: 340, radius: 14, seconds: 15, collected: false },
-];
-const falseReflections = [
-  { x1: 355, y1: 250, x2: 425, y2: 320, phase: 0 },
-  { x1: 580, y1: 410, x2: 645, y2: 345, phase: Math.PI },
-];
-const decoys = [
-  { x: 405, y: 335, radius: 15, label: "DECOY" },
-  { x: 700, y: 340, radius: 15, label: "DECOY" },
-];
-const lever = { x: 835, y: 320, activated: false };
-const exitDoor = { x: canvas.width - 32, y: 265, width: 12, height: 110 };
-const colliders = [...walls, ...glassBarriers];
-const rayObstacles = [
-  ...walls.map((rectangle) => ({ rectangle, type: "wall" })),
-  ...glassBarriers.map((rectangle) => ({ rectangle, type: "glass" })),
-];
-const MAX_RAY_REFLECTIONS = 8;
-const MAX_RAY_DISTANCE = Math.hypot(canvas.width, canvas.height) * 2;
-const RAY_EPSILON = 0.01;
-const RAY_PARALLEL_EPSILON = 1e-9;
 const MAX_MIRROR_CHARGE = 10;
 const MIRROR_BOUNCE_TIME_BONUS = 5;
 const DECOY_TIME_PENALTY = 6;
@@ -279,13 +65,37 @@ let playerThreatened = false;
 let screenShakeClock = 0;
 let screenShakeDuration = 0;
 let screenShakeIntensity = 0;
-let audioContext = null;
-let masterAudioGain = null;
-let mirrorHumGain = null;
-let mirrorHumActive = false;
-let audioMuted = false;
-let audioUnavailable = !AudioContextConstructor;
-let nextHeartbeatTime = 0;
+const gameAudio = globalThis.MirrorAudio.createGameAudio({
+  AudioContextConstructor: window.AudioContext || window.webkitAudioContext,
+  getGameState: () => ({
+    handheldMirrorRaised,
+    tutorialActive,
+    hasExited,
+    hasTimedOut,
+    playerThreatened,
+    remainingTime,
+  }),
+});
+const {
+  activateGameAudio,
+  syncMirrorHum,
+  playGameSound,
+  updateGameAudio,
+  toggleGameAudio,
+} = gameAudio;
+
+const raycaster = globalThis.MirrorRaycasting.createRaycaster({
+  getMirrors: getActiveMirrors,
+  obstacles: rayObstacles,
+  maxReflections: 8,
+  maxDistance: Math.hypot(canvas.width, canvas.height) * 2,
+});
+const {
+  findNearestObstacleHit,
+  traceRay,
+  isEntityRevealed,
+  getEntityRayDistance,
+} = raycaster;
 
 const glowingParticles = Array.from({ length: 36 }, (_, index) => ({
   x: (index * 173.3 + 41) % canvas.width,
@@ -320,210 +130,6 @@ function getScreenShakeOffset() {
     x: Math.sin(phase) * screenShakeIntensity,
     y: Math.cos(phase * 1.37) * screenShakeIntensity * 0.75,
   };
-}
-
-function activateGameAudio() {
-  if (audioUnavailable || !AudioContextConstructor) {
-    audioUnavailable = true;
-    return false;
-  }
-
-  if (audioContext === null) {
-    try {
-      audioContext = new AudioContextConstructor();
-    } catch (error) {
-      audioUnavailable = true;
-      console.error("Unable to initialize game audio.", error);
-      return false;
-    }
-
-    masterAudioGain = audioContext.createGain();
-    masterAudioGain.gain.value = audioMuted ? 0 : 0.28;
-    masterAudioGain.connect(audioContext.destination);
-
-    const ambienceFilter = audioContext.createBiquadFilter();
-    ambienceFilter.type = "lowpass";
-    ambienceFilter.frequency.value = 150;
-    const ambienceGain = audioContext.createGain();
-    ambienceGain.gain.value = 0.16;
-    ambienceFilter.connect(ambienceGain);
-    ambienceGain.connect(masterAudioGain);
-
-    const drone = audioContext.createOscillator();
-    drone.type = "sine";
-    drone.frequency.value = 43;
-    drone.connect(ambienceFilter);
-    drone.start();
-
-    const undertone = audioContext.createOscillator();
-    undertone.type = "triangle";
-    undertone.frequency.value = 46.3;
-    undertone.connect(ambienceFilter);
-    undertone.start();
-
-    const droneLfo = audioContext.createOscillator();
-    const lfoDepth = audioContext.createGain();
-    droneLfo.frequency.value = 0.12;
-    lfoDepth.gain.value = 1.4;
-    droneLfo.connect(lfoDepth);
-    lfoDepth.connect(drone.frequency);
-    droneLfo.start();
-
-    const humFilter = audioContext.createBiquadFilter();
-    humFilter.type = "lowpass";
-    humFilter.frequency.value = 520;
-    mirrorHumGain = audioContext.createGain();
-    mirrorHumGain.gain.value = 0.0001;
-    humFilter.connect(mirrorHumGain);
-    mirrorHumGain.connect(masterAudioGain);
-
-    const mirrorHum = audioContext.createOscillator();
-    mirrorHum.type = "triangle";
-    mirrorHum.frequency.value = 148;
-    mirrorHum.connect(humFilter);
-    mirrorHum.start();
-
-    const mirrorOvertone = audioContext.createOscillator();
-    mirrorOvertone.type = "sine";
-    mirrorOvertone.frequency.value = 221;
-    mirrorOvertone.connect(humFilter);
-    mirrorOvertone.start();
-  }
-
-  if (audioContext.state === "suspended") {
-    const resumePromise = audioContext.resume();
-    if (resumePromise && typeof resumePromise.catch === "function") {
-      resumePromise.catch((error) => {
-        audioUnavailable = true;
-        console.error("Unable to resume game audio.", error);
-      });
-    }
-  }
-
-  syncMirrorHum();
-  return true;
-}
-
-function syncMirrorHum() {
-  if (!audioContext || !mirrorHumGain || audioUnavailable) {
-    return;
-  }
-
-  const shouldHum = handheldMirrorRaised &&
-    !tutorialActive &&
-    !audioMuted &&
-    !hasExited &&
-    !hasTimedOut;
-  if (shouldHum === mirrorHumActive) {
-    return;
-  }
-
-  mirrorHumActive = shouldHum;
-  const now = audioContext.currentTime;
-  mirrorHumGain.gain.cancelScheduledValues(now);
-  mirrorHumGain.gain.setTargetAtTime(shouldHum ? 0.045 : 0.0001, now, 0.12);
-}
-
-function playGameTone(startFrequency, endFrequency, duration, waveform, volume, delay = 0) {
-  if (!audioContext || audioMuted || audioUnavailable || audioContext.state === "closed") {
-    return;
-  }
-
-  const startTime = audioContext.currentTime + delay;
-  const oscillator = audioContext.createOscillator();
-  const gain = audioContext.createGain();
-  oscillator.type = waveform;
-  oscillator.frequency.setValueAtTime(startFrequency, startTime);
-  oscillator.frequency.exponentialRampToValueAtTime(endFrequency, startTime + duration);
-  gain.gain.setValueAtTime(0.0001, startTime);
-  gain.gain.exponentialRampToValueAtTime(volume, startTime + 0.015);
-  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-  oscillator.connect(gain);
-  gain.connect(masterAudioGain);
-  oscillator.start(startTime);
-  oscillator.stop(startTime + duration + 0.02);
-}
-
-function playGameSound(sound) {
-  switch (sound) {
-    case "mirror":
-      playGameTone(250, 74, 0.28, "triangle", 0.055);
-      break;
-    case "banish":
-      playGameTone(480, 92, 0.3, "sine", 0.09);
-      playGameTone(760, 190, 0.22, "triangle", 0.045, 0.035);
-      break;
-    case "decoy":
-      playGameTone(165, 470, 0.24, "sawtooth", 0.055);
-      break;
-    case "shard":
-      playGameTone(680, 1120, 0.16, "sine", 0.05);
-      break;
-    case "time":
-      playGameTone(420, 860, 0.24, "triangle", 0.06);
-      break;
-    case "switch":
-      playGameTone(260, 510, 0.14, "square", 0.035);
-      break;
-    case "switch-complete":
-      playGameTone(420, 760, 0.24, "triangle", 0.055);
-      playGameTone(620, 980, 0.28, "sine", 0.045, 0.1);
-      break;
-    case "switch-reset":
-      playGameTone(230, 58, 0.3, "sawtooth", 0.06);
-      break;
-    case "lever":
-      playGameTone(190, 480, 0.2, "square", 0.04);
-      break;
-    case "impact":
-      playGameTone(78, 36, 0.18, "sine", 0.12);
-      break;
-    case "exit":
-      playGameTone(360, 72, 0.42, "sine", 0.1);
-      break;
-    case "restart":
-      playGameTone(110, 220, 0.24, "triangle", 0.045);
-      break;
-    default:
-      break;
-  }
-}
-
-function updateGameAudio() {
-  if (!audioContext) {
-    return;
-  }
-
-  syncMirrorHum();
-  if (audioUnavailable || audioMuted || tutorialActive || hasExited || hasTimedOut) {
-    return;
-  }
-
-  const now = audioContext.currentTime;
-  if (!playerThreatened && remainingTime > 20) {
-    nextHeartbeatTime = now + 0.2;
-    return;
-  }
-
-  if (now >= nextHeartbeatTime) {
-    const interval = playerThreatened ? 0.52 : 0.82;
-    const volume = playerThreatened ? 0.12 : 0.075;
-    playGameTone(58, 37, 0.14, "sine", volume);
-    playGameTone(47, 31, 0.17, "sine", volume * 0.8, 0.18);
-    nextHeartbeatTime = now + interval;
-  }
-}
-
-function toggleGameAudio() {
-  if (!activateGameAudio()) {
-    return;
-  }
-
-  audioMuted = !audioMuted;
-  const now = audioContext.currentTime;
-  masterAudioGain.gain.cancelScheduledValues(now);
-  masterAudioGain.gain.setTargetAtTime(audioMuted ? 0 : 0.28, now, 0.035);
-  syncMirrorHum();
 }
 
 window.addEventListener("keydown", (event) => {
@@ -756,7 +362,7 @@ function restartChallenge() {
   screenShakeClock = 0;
   screenShakeDuration = 0;
   screenShakeIntensity = 0;
-  nextHeartbeatTime = 0;
+  gameAudio.reset();
   previousTime = null;
   pressedKeys.clear();
 
@@ -1103,182 +709,6 @@ function stopVelocityInto(circle, normalX, normalY) {
     circle.velocityX -= velocityIntoObstacle * normalX;
     circle.velocityY -= velocityIntoObstacle * normalY;
   }
-}
-
-function rayRectangleDistance(originX, originY, directionX, directionY, rectangle) {
-  let near = 0;
-  let far = Infinity;
-  const axes = [
-    [originX, directionX, rectangle.x, rectangle.x + rectangle.width],
-    [originY, directionY, rectangle.y, rectangle.y + rectangle.height],
-  ];
-
-  for (const [origin, direction, minimum, maximum] of axes) {
-    if (Math.abs(direction) < RAY_PARALLEL_EPSILON) {
-      if (origin < minimum || origin > maximum) {
-        return null;
-      }
-      continue;
-    }
-
-    const first = (minimum - origin) / direction;
-    const second = (maximum - origin) / direction;
-    near = Math.max(near, Math.min(first, second));
-    far = Math.min(far, Math.max(first, second));
-
-    if (far < near) {
-      return null;
-    }
-  }
-
-  return far < RAY_EPSILON ? null : near;
-}
-
-function findNearestObstacleHit(originX, originY, directionX, directionY) {
-  let nearestHit = null;
-
-  for (const { rectangle, type } of rayObstacles) {
-    const distance = rayRectangleDistance(originX, originY, directionX, directionY, rectangle);
-    if (distance !== null && (nearestHit === null || distance < nearestHit.distance)) {
-      nearestHit = { distance, type };
-    }
-  }
-
-  return nearestHit;
-}
-
-function findNearestMirrorHit(originX, originY, directionX, directionY) {
-  let nearestHit = null;
-
-  for (const mirror of getActiveMirrors()) {
-    const segmentX = mirror.x2 - mirror.x1;
-    const segmentY = mirror.y2 - mirror.y1;
-    const offsetX = mirror.x1 - originX;
-    const offsetY = mirror.y1 - originY;
-    const denominator = directionX * segmentY - directionY * segmentX;
-
-    if (Math.abs(denominator) < RAY_PARALLEL_EPSILON) {
-      continue;
-    }
-
-    const distance = (offsetX * segmentY - offsetY * segmentX) / denominator;
-    const segmentPosition = (offsetX * directionY - offsetY * directionX) / denominator;
-    if (
-      distance > RAY_EPSILON &&
-      segmentPosition >= -RAY_PARALLEL_EPSILON &&
-      segmentPosition <= 1 + RAY_PARALLEL_EPSILON &&
-      (nearestHit === null || distance < nearestHit.distance)
-    ) {
-      nearestHit = {
-        distance,
-        x: originX + directionX * distance,
-        y: originY + directionY * distance,
-        mirror,
-      };
-    }
-  }
-
-  return nearestHit;
-}
-
-function traceRay(originX, originY, directionX, directionY) {
-  const segments = [];
-  let remainingDistance = MAX_RAY_DISTANCE;
-  let reflections = 0;
-
-  for (let bounce = 0; bounce <= MAX_RAY_REFLECTIONS; bounce += 1) {
-    const obstacleHit = findNearestObstacleHit(originX, originY, directionX, directionY);
-    const mirrorHit = findNearestMirrorHit(originX, originY, directionX, directionY);
-    const hitMirror = mirrorHit !== null &&
-      (obstacleHit === null || mirrorHit.distance < obstacleHit.distance);
-    const hit = hitMirror ? mirrorHit : obstacleHit;
-
-    if (hit === null || hit.distance >= remainingDistance) {
-      segments.push({
-        x1: originX,
-        y1: originY,
-        x2: originX + directionX * remainingDistance,
-        y2: originY + directionY * remainingDistance,
-        hitType: "range",
-        reflected: reflections > 0,
-      });
-      break;
-    }
-
-    const hitX = originX + directionX * hit.distance;
-    const hitY = originY + directionY * hit.distance;
-    segments.push({
-      x1: originX,
-      y1: originY,
-      x2: hitX,
-      y2: hitY,
-      hitType: hitMirror ? "mirror" : hit.type,
-      reflected: reflections > 0,
-    });
-    remainingDistance -= hit.distance;
-
-    if (!hitMirror || reflections === MAX_RAY_REFLECTIONS) {
-      break;
-    }
-
-    const mirrorX = hit.mirror.x2 - hit.mirror.x1;
-    const mirrorY = hit.mirror.y2 - hit.mirror.y1;
-    const mirrorLength = Math.hypot(mirrorX, mirrorY);
-    const normalX = -mirrorY / mirrorLength;
-    const normalY = mirrorX / mirrorLength;
-    const projection = directionX * normalX + directionY * normalY;
-    directionX -= 2 * projection * normalX;
-    directionY -= 2 * projection * normalY;
-    originX = hitX + directionX * RAY_EPSILON;
-    originY = hitY + directionY * RAY_EPSILON;
-    remainingDistance -= RAY_EPSILON;
-    if (remainingDistance <= RAY_EPSILON) {
-      break;
-    }
-    reflections += 1;
-  }
-
-  return segments;
-}
-
-function isEntityRevealed(entity, segments) {
-  return getEntityRayDistance(entity, segments) !== null;
-}
-
-function getEntityRayDistance(entity, segments) {
-  let distanceAlongRay = 0;
-  let nearestDistance = null;
-
-  for (const segment of segments) {
-    if (!segment.reflected) {
-      continue;
-    }
-
-    const lineX = segment.x2 - segment.x1;
-    const lineY = segment.y2 - segment.y1;
-    const lineLength = Math.hypot(lineX, lineY);
-    const lineLengthSquared = lineLength * lineLength;
-    const projection = lineLengthSquared === 0
-      ? 0
-      : Math.max(0, Math.min(1, (
-        (entity.x - segment.x1) * lineX +
-        (entity.y - segment.y1) * lineY
-      ) / lineLengthSquared));
-    const nearestX = segment.x1 + projection * lineX;
-    const nearestY = segment.y1 + projection * lineY;
-    const distanceX = entity.x - nearestX;
-    const distanceY = entity.y - nearestY;
-
-    if (distanceX * distanceX + distanceY * distanceY <= entity.radius * entity.radius) {
-      const hitDistance = distanceAlongRay + projection * lineLength;
-      nearestDistance = nearestDistance === null
-        ? hitDistance
-        : Math.min(nearestDistance, hitDistance);
-    }
-    distanceAlongRay += lineLength;
-  }
-
-  return nearestDistance;
 }
 
 function traceAimedRay() {
@@ -1905,6 +1335,7 @@ function render() {
     return;
   }
 
+  const audioStatus = gameAudio.getStatus();
   context.clearRect(0, 0, canvas.width, canvas.height);
   context.save();
   const shake = getScreenShakeOffset();
@@ -2015,7 +1446,7 @@ function render() {
     tutorialActive
       ? "Tutorial: reflected rays reveal both enemies · Space / click to banish"
       : `FINAL CHALLENGE · banish all 9 · WASD · Mouse · M mirror · Space/click · A/B/C 30s + E exit · ${
-        audioUnavailable ? "AUDIO N/A" : `V AUDIO ${audioMuted ? "OFF" : "ON"}`
+        audioStatus.unavailable ? "AUDIO N/A" : `V AUDIO ${audioStatus.muted ? "OFF" : "ON"}`
       }`,
     20,
     canvas.height - 20,
