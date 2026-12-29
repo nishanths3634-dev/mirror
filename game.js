@@ -46,6 +46,12 @@ const phantoms = [
   { x: 580, y: 230, radius: 18 },
 ];
 const banishedPhantoms = new Set();
+const pressureSwitches = [
+  { x: 120, y: 205, radius: 22, label: "A", activated: false },
+  { x: 560, y: 455, radius: 22, label: "B", activated: false },
+];
+const lever = { x: 835, y: 320, activated: false };
+const exitDoor = { x: canvas.width - 32, y: 265, width: 12, height: 110 };
 const colliders = [...walls, ...glassBarriers];
 const rayObstacles = [
   ...walls.map((rectangle) => ({ rectangle, type: "wall" })),
@@ -57,12 +63,21 @@ const RAY_EPSILON = 0.01;
 const RAY_PARALLEL_EPSILON = 1e-9;
 let previousTime = null;
 let hasExited = false;
+let exitUnlocked = false;
 
 window.addEventListener("keydown", (event) => {
   if (event.code === "Space") {
     event.preventDefault();
     if (!event.repeat) {
       banishReflectedPhantoms();
+    }
+    return;
+  }
+
+  if (event.code === "KeyE") {
+    event.preventDefault();
+    if (!event.repeat) {
+      pullLever();
     }
     return;
   }
@@ -126,14 +141,39 @@ function update(deltaTime) {
     for (const obstacle of colliders) {
       resolveCollision(obstacle);
     }
+    if (!exitUnlocked) {
+      resolveCollision(exitDoor);
+    }
   }
 
   player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
   player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y));
 
-  if (player.x >= canvas.width - player.radius - 5 && player.y >= 290 && player.y <= 350) {
+  for (const pressureSwitch of pressureSwitches) {
+    const distance = Math.hypot(player.x - pressureSwitch.x, player.y - pressureSwitch.y);
+    if (distance <= player.radius + pressureSwitch.radius) {
+      pressureSwitch.activated = true;
+    }
+  }
+
+  exitUnlocked = lever.activated && pressureSwitches.every((pressureSwitch) => pressureSwitch.activated);
+  if (exitUnlocked && player.x >= canvas.width - player.radius - 5 && player.y >= 290 && player.y <= 350) {
     hasExited = true;
   }
+}
+
+function pullLever() {
+  if (hasExited || Math.hypot(player.x - lever.x, player.y - lever.y) > player.radius + 32) {
+    return false;
+  }
+
+  if (!pressureSwitches.every((pressureSwitch) => pressureSwitch.activated)) {
+    return false;
+  }
+
+  lever.activated = true;
+  exitUnlocked = true;
+  return true;
 }
 
 function resolveCollision(obstacle) {
@@ -462,6 +502,54 @@ function drawMirror(mirror) {
   context.restore();
 }
 
+function drawPressureSwitch(pressureSwitch) {
+  context.beginPath();
+  context.arc(pressureSwitch.x, pressureSwitch.y, pressureSwitch.radius, 0, Math.PI * 2);
+  context.fillStyle = pressureSwitch.activated ? "#1f806b" : "#353c49";
+  context.fill();
+  context.strokeStyle = pressureSwitch.activated ? "#7dffcf" : "#808998";
+  context.lineWidth = 3;
+  context.stroke();
+
+  context.beginPath();
+  context.arc(pressureSwitch.x, pressureSwitch.y, 8, 0, Math.PI * 2);
+  context.fillStyle = pressureSwitch.activated ? "#b3ffe5" : "#a1a8b4";
+  context.fill();
+  context.fillStyle = "#e5e9f0";
+  context.font = "bold 12px system-ui, sans-serif";
+  context.fillText(pressureSwitch.label, pressureSwitch.x - 4, pressureSwitch.y + 4);
+}
+
+function drawLever() {
+  context.beginPath();
+  context.arc(lever.x, lever.y, 15, 0, Math.PI * 2);
+  context.fillStyle = lever.activated ? "#1f806b" : "#414754";
+  context.fill();
+  context.strokeStyle = lever.activated ? "#7dffcf" : "#a7a7b7";
+  context.lineWidth = 3;
+  context.stroke();
+
+  context.save();
+  context.translate(lever.x, lever.y);
+  context.rotate(lever.activated ? 0.6 : -0.6);
+  context.lineCap = "round";
+  context.beginPath();
+  context.moveTo(0, 0);
+  context.lineTo(0, -25);
+  context.strokeStyle = "#e8bd67";
+  context.lineWidth = 5;
+  context.stroke();
+  context.beginPath();
+  context.arc(0, -27, 6, 0, Math.PI * 2);
+  context.fillStyle = "#fff0b7";
+  context.fill();
+  context.restore();
+
+  context.fillStyle = "#c3c8d1";
+  context.font = "12px system-ui, sans-serif";
+  context.fillText("LEVER (E)", lever.x - 30, lever.y + 34);
+}
+
 function drawRay(segments) {
   context.save();
   context.lineCap = "round";
@@ -481,14 +569,30 @@ function drawRay(segments) {
 }
 
 function drawExit() {
-  context.fillStyle = hasExited ? "rgba(89, 228, 167, 0.35)" : "rgba(89, 228, 167, 0.12)";
+  context.fillStyle = exitUnlocked
+    ? "rgba(89, 228, 167, 0.28)"
+    : "rgba(255, 94, 112, 0.3)";
   context.fillRect(canvas.width - 20, 265, 20, 110);
-  context.strokeStyle = "#59e4a7";
+  context.strokeStyle = exitUnlocked ? "#59e4a7" : "#ff7484";
   context.lineWidth = 3;
   context.strokeRect(canvas.width - 24, 263, 24, 114);
-  context.fillStyle = "#a8ffda";
+  if (!exitUnlocked) {
+    context.lineWidth = 4;
+    context.beginPath();
+    context.moveTo(canvas.width - 20, 280);
+    context.lineTo(canvas.width, 300);
+    context.moveTo(canvas.width, 280);
+    context.lineTo(canvas.width - 20, 300);
+    context.moveTo(canvas.width - 20, 340);
+    context.lineTo(canvas.width, 360);
+    context.moveTo(canvas.width, 340);
+    context.lineTo(canvas.width - 20, 360);
+    context.stroke();
+  }
+
+  context.fillStyle = exitUnlocked ? "#a8ffda" : "#ffb0b9";
   context.font = "bold 14px system-ui, sans-serif";
-  context.fillText("EXIT", canvas.width - 75, canvas.height / 2 + 5);
+  context.fillText(exitUnlocked ? "EXIT" : "LOCKED", canvas.width - 90, canvas.height / 2 + 5);
 }
 
 function render() {
@@ -504,6 +608,10 @@ function render() {
   for (const barrier of glassBarriers) {
     drawGlassBarrier(barrier);
   }
+  for (const pressureSwitch of pressureSwitches) {
+    drawPressureSwitch(pressureSwitch);
+  }
+  drawLever();
   for (const mirror of mirrors) {
     drawMirror(mirror);
   }
@@ -548,11 +656,13 @@ function render() {
   context.fillStyle = "#a7a7b7";
   context.font = "14px system-ui, sans-serif";
   context.fillText(
-    "WASD move  ·  Mouse aim  ·  Space / click to banish reflected phantoms",
+    "WASD move  ·  Mouse aim  ·  Space / click banish  ·  Step on A/B, then pull lever (E)",
     20,
     canvas.height - 20,
   );
   context.fillText(`${banishedPhantoms.size}/${phantoms.length} banished`, canvas.width - 140, 24);
+  const activatedSwitches = pressureSwitches.filter((pressureSwitch) => pressureSwitch.activated).length;
+  context.fillText(`Switches ${activatedSwitches}/${pressureSwitches.length}`, canvas.width - 160, 46);
 
   if (hasExited) {
     context.fillStyle = "rgba(12, 17, 24, 0.78)";
