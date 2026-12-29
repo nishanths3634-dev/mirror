@@ -25,4 +25,5 @@ main {
   height: auto;
   background: #191923;
   border: 1px solid #454555;
+  cursor: crosshair;
 }
