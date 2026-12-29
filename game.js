@@ -130,7 +130,7 @@ window.addEventListener("keydown", (event) => {
   if (event.code === "Space") {
     event.preventDefault();
     if (!event.repeat) {
-      banishReflectedPhantoms();
+      banishReflectedEnemies();
     }
     return;
   }
@@ -172,7 +172,7 @@ canvas.addEventListener("pointermove", updateMouseFromPointer);
 
 canvas.addEventListener("pointerdown", (event) => {
   if (event.button === 0 && updateMouseFromPointer(event)) {
-    banishReflectedPhantoms();
+    banishReflectedEnemies();
   }
 });
 
@@ -287,24 +287,21 @@ function moveEnemy(enemy, directionX, directionY, speed, deltaTime) {
 
 function patrolEnemy(enemy, deltaTime) {
   const axis = enemy.patrolAxis;
-  const velocity = enemy.patrolDirection * 36 * deltaTime;
-
-  if (axis === "x") {
-    enemy.x = Math.max(enemy.patrolMin, Math.min(enemy.patrolMax, enemy.x + velocity));
-    if (enemy.x === enemy.patrolMin || enemy.x === enemy.patrolMax) {
-      enemy.patrolDirection *= -1;
-    }
-    enemy.y = enemy.anchorY;
-  } else {
-    enemy.y = Math.max(enemy.patrolMin, Math.min(enemy.patrolMax, enemy.y + velocity));
-    if (enemy.y === enemy.patrolMin || enemy.y === enemy.patrolMax) {
-      enemy.patrolDirection *= -1;
-    }
-    enemy.x = enemy.anchorX;
+  const coordinate = axis === "x" ? enemy.x : enemy.y;
+  const atEnd = enemy.patrolDirection > 0
+    ? coordinate >= enemy.patrolMax
+    : coordinate <= enemy.patrolMin;
+  if (atEnd) {
+    enemy.patrolDirection *= -1;
   }
 
-  enemy.velocityX = 0;
-  enemy.velocityY = 0;
+  const targetX = axis === "x"
+    ? Math.max(enemy.patrolMin, Math.min(enemy.patrolMax, enemy.x + enemy.patrolDirection * 20))
+    : enemy.anchorX;
+  const targetY = axis === "y"
+    ? Math.max(enemy.patrolMin, Math.min(enemy.patrolMax, enemy.y + enemy.patrolDirection * 20))
+    : enemy.anchorY;
+  moveEnemy(enemy, targetX - enemy.x, targetY - enemy.y, 36, deltaTime);
 }
 
 function collectPickups() {
@@ -523,7 +520,7 @@ function traceRay(originX, originY, directionX, directionY) {
   return segments;
 }
 
-function isPhantomRevealed(phantom, segments) {
+function isEntityRevealed(entity, segments) {
   return segments.some((segment) => {
     if (!segment.reflected) {
       return false;
@@ -535,15 +532,15 @@ function isPhantomRevealed(phantom, segments) {
     const projection = lineLengthSquared === 0
       ? 0
       : Math.max(0, Math.min(1, (
-        (phantom.x - segment.x1) * lineX +
-        (phantom.y - segment.y1) * lineY
+        (entity.x - segment.x1) * lineX +
+        (entity.y - segment.y1) * lineY
       ) / lineLengthSquared));
     const nearestX = segment.x1 + projection * lineX;
     const nearestY = segment.y1 + projection * lineY;
-    const distanceX = phantom.x - nearestX;
-    const distanceY = phantom.y - nearestY;
+    const distanceX = entity.x - nearestX;
+    const distanceY = entity.y - nearestY;
 
-    return distanceX * distanceX + distanceY * distanceY <= phantom.radius * phantom.radius;
+    return distanceX * distanceX + distanceY * distanceY <= entity.radius * entity.radius;
   });
 }
 
@@ -561,7 +558,7 @@ function traceAimedRay() {
   };
 }
 
-function banishReflectedPhantoms() {
+function banishReflectedEnemies() {
   if (hasExited || hasTimedOut || mirrorCharge === 0) {
     return 0;
   }
@@ -569,13 +566,13 @@ function banishReflectedPhantoms() {
   const { segments } = traceAimedRay();
   let banishedCount = 0;
 
-  for (const phantom of phantoms) {
+  for (const enemy of enemies) {
     if (
       mirrorCharge > 0 &&
-      !banishedPhantoms.has(phantom) &&
-      isPhantomRevealed(phantom, segments)
+      !banishedEnemies.has(enemy) &&
+      isEntityRevealed(enemy, segments)
     ) {
-      banishedPhantoms.add(phantom);
+      banishedEnemies.add(enemy);
       mirrorCharge -= 1;
       banishedCount += 1;
     }
@@ -584,32 +581,51 @@ function banishReflectedPhantoms() {
   return banishedCount;
 }
 
-function drawPhantom(phantom) {
-  const x = phantom.x;
-  const y = phantom.y;
-  const radius = phantom.radius;
+function drawEnemy(enemy) {
+  const x = enemy.x;
+  const y = enemy.y;
+  const radius = enemy.radius;
+  const color = enemy.type === "wraith"
+    ? "#b99cff"
+    : enemy.type === "stalker"
+      ? "#ffc46f"
+      : "#ff7484";
 
   context.save();
-  context.shadowColor = "rgba(183, 155, 255, 0.95)";
-  context.shadowBlur = 18;
+  context.shadowColor = color;
+  context.shadowBlur = 16;
   context.beginPath();
-  context.arc(x, y - radius * 0.25, radius * 0.65, Math.PI, 0);
-  context.lineTo(x + radius * 0.65, y + radius * 0.55);
-  context.quadraticCurveTo(x + radius * 0.32, y + radius * 0.28, x, y + radius * 0.62);
-  context.quadraticCurveTo(x - radius * 0.32, y + radius * 0.95, x - radius * 0.65, y + radius * 0.55);
+  if (enemy.type === "wraith") {
+    context.arc(x, y - radius * 0.25, radius * 0.65, Math.PI, 0);
+    context.lineTo(x + radius * 0.65, y + radius * 0.55);
+    context.quadraticCurveTo(x + radius * 0.32, y + radius * 0.28, x, y + radius * 0.62);
+    context.quadraticCurveTo(x - radius * 0.32, y + radius * 0.95, x - radius * 0.65, y + radius * 0.55);
+  } else if (enemy.type === "stalker") {
+    context.moveTo(x, y - radius);
+    context.lineTo(x + radius, y);
+    context.lineTo(x, y + radius);
+    context.lineTo(x - radius, y);
+  } else {
+    context.moveTo(x + radius, y);
+    context.lineTo(x - radius * 0.65, y - radius * 0.8);
+    context.lineTo(x - radius * 0.65, y + radius * 0.8);
+  }
   context.closePath();
-  context.fillStyle = "rgba(187, 163, 255, 0.78)";
+  context.fillStyle = color;
   context.fill();
-  context.strokeStyle = "#e5dcff";
+  context.strokeStyle = "#fff2f2";
   context.lineWidth = 2;
   context.stroke();
 
   context.shadowBlur = 5;
   context.fillStyle = "#ffffff";
   context.beginPath();
-  context.arc(x - 6, y - 3, 2, 0, Math.PI * 2);
-  context.arc(x + 6, y - 3, 2, 0, Math.PI * 2);
+  context.arc(x - 5, y - 3, 2, 0, Math.PI * 2);
+  context.arc(x + 5, y - 3, 2, 0, Math.PI * 2);
   context.fill();
+  context.fillStyle = "#ffffff";
+  context.font = "bold 10px system-ui, sans-serif";
+  context.fillText(enemy.label, x - enemy.label.length * 3, y - radius - 8);
   context.restore();
 }
 
@@ -875,9 +891,9 @@ function render() {
     }
   }
 
-  for (const phantom of phantoms) {
-    if (!banishedPhantoms.has(phantom) && isPhantomRevealed(phantom, raySegments)) {
-      drawPhantom(phantom);
+  for (const enemy of enemies) {
+    if (!banishedEnemies.has(enemy) && isEntityRevealed(enemy, raySegments)) {
+      drawEnemy(enemy);
     }
   }
 
@@ -914,7 +930,7 @@ function render() {
   context.fillStyle = "#a7a7b7";
   context.font = "14px system-ui, sans-serif";
   context.fillText(
-    "WASD move  ·  Mouse aim  ·  Space / click banish  ·  Collect shards, step on A/B, pull lever (E)",
+    "WASD move  ·  Mouse aim  ·  Space / click banish  ·  Reflected beams reveal Wraith, Stalker, Hunter",
     20,
     canvas.height - 20,
   );
@@ -925,7 +941,7 @@ function render() {
     24,
   );
   context.fillText(
-    `Banished ${banishedPhantoms.size}/${phantoms.length}  ·  Switches ${activatedSwitches}/${pressureSwitches.length}`,
+    `Banished ${banishedEnemies.size}/${enemies.length}  ·  Switches ${activatedSwitches}/${pressureSwitches.length}`,
     canvas.width - 295,
     46,
   );
