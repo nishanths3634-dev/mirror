@@ -927,6 +927,10 @@ function drawTimeBonus(bonus) {
 }
 
 function drawFalseReflections() {
+  if (tutorialActive) {
+    return;
+  }
+
   context.save();
   context.lineCap = "round";
   context.lineWidth = 2;
@@ -1002,7 +1006,9 @@ function drawExit() {
 
 function drawHud() {
   const activatedSwitches = pressureSwitches.filter((pressureSwitch) => pressureSwitch.activated).length;
-  const remainingEnemies = enemies.length - banishedEnemies.size;
+  const activeEnemies = getActiveEnemies();
+  const activeMirrors = getActiveMirrors();
+  const remainingEnemies = activeEnemies.filter((enemy) => !banishedEnemies.has(enemy)).length;
   const barX = 112;
   const barY = 54;
   const barWidth = 180;
@@ -1016,8 +1022,8 @@ function drawHud() {
   context.fillStyle = "#edf1f7";
   context.font = "bold 14px system-ui, sans-serif";
   context.fillText(`SCORE ${score}`, 30, 36);
-  context.fillText(`ENEMIES ${remainingEnemies}/${enemies.length}`, 155, 36);
-  context.fillText(`MIRRORS ${mirrors.length}`, 330, 36);
+  context.fillText(`ENEMIES ${remainingEnemies}/${activeEnemies.length}`, 155, 36);
+  context.fillText(`MIRRORS ${activeMirrors.length}`, 330, 36);
   context.fillText(`SWITCHES ${activatedSwitches}/${pressureSwitches.length}`, 455, 36);
   context.fillStyle = remainingTime <= 20 ? "#ff8593" : "#a8ffda";
   context.fillText(`TIME ${Math.ceil(remainingTime)}s`, 820, 36);
@@ -1035,7 +1041,48 @@ function drawHud() {
   context.fillText(`${mirrorCharge}/${MAX_MIRROR_CHARGE}`, barX + barWidth + 10, 65);
 }
 
+function drawTutorialIntro() {
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  drawFloor();
+  drawRay(traceRay(300, 250, 1, 0));
+  drawMirror(tutorialMirrors[0]);
+  context.fillStyle = "#a8f3ff";
+  context.font = "bold 12px system-ui, sans-serif";
+  context.fillText("STATIC MIRROR", 316, 218);
+
+  for (const enemy of tutorialEnemies) {
+    drawEnemy(enemy);
+  }
+
+  context.beginPath();
+  context.arc(300, 250, player.radius, 0, Math.PI * 2);
+  context.fillStyle = "#63d6c5";
+  context.fill();
+
+  context.fillStyle = "rgba(8, 12, 20, 0.92)";
+  context.fillRect(32, 24, canvas.width - 64, 158);
+  context.strokeStyle = "#596579";
+  context.lineWidth = 1;
+  context.strokeRect(32, 24, canvas.width - 64, 158);
+  context.fillStyle = "#a8ffda";
+  context.font = "bold 26px system-ui, sans-serif";
+  context.fillText("AWAKENING", 56, 61);
+  context.fillStyle = "#edf1f7";
+  context.font = "16px system-ui, sans-serif";
+  context.fillText("Tutorial · fixed mirror · two enemies", 56, 91);
+  context.fillText("Aim through the mirror to reveal the Wraith and Stalker, then banish both.", 56, 120);
+  context.fillText("WASD moves · Mouse aims · 2 training charges", 56, 148);
+  context.fillStyle = "#f4c95d";
+  context.font = "bold 15px system-ui, sans-serif";
+  context.fillText("Press ENTER or click to begin", canvas.width - 300, 158);
+}
+
 function render() {
+  if (tutorialActive && !tutorialStarted) {
+    drawTutorialIntro();
+    return;
+  }
+
   context.clearRect(0, 0, canvas.width, canvas.height);
   drawFloor();
 
@@ -1052,7 +1099,7 @@ function render() {
     drawPressureSwitch(pressureSwitch);
   }
   drawLever();
-  for (const mirror of mirrors) {
+  for (const mirror of getActiveMirrors()) {
     drawMirror(mirror);
   }
   drawExit();
@@ -1069,7 +1116,7 @@ function render() {
     }
   }
 
-  for (const enemy of enemies) {
+  for (const enemy of getActiveEnemies()) {
     if (!banishedEnemies.has(enemy) && isEntityRevealed(enemy, raySegments)) {
       drawEnemy(enemy);
     }
@@ -1110,7 +1157,9 @@ function render() {
   context.fillStyle = "#a7a7b7";
   context.font = "14px system-ui, sans-serif";
   context.fillText(
-    "WASD move  ·  Mouse aim  ·  Space / click banish  ·  Step on A/B, use E at lever  ·  Reflections reveal enemies",
+    tutorialActive
+      ? "Tutorial: reflected rays reveal both enemies · Space / click to banish"
+      : "WASD move  ·  Mouse aim  ·  Space / click banish  ·  Step on A/B, use E at lever",
     20,
     canvas.height - 20,
   );
