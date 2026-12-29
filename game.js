@@ -5,6 +5,7 @@ if (!context) {
   throw new Error("This browser does not support the 2D canvas API.");
 }
 
+const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
 const movementKeys = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const pressedKeys = new Set();
 const player = {
@@ -275,6 +276,13 @@ let playerThreatened = false;
 let screenShakeClock = 0;
 let screenShakeDuration = 0;
 let screenShakeIntensity = 0;
+let audioContext = null;
+let masterAudioGain = null;
+let mirrorHumGain = null;
+let mirrorHumActive = false;
+let audioMuted = false;
+let audioUnavailable = !AudioContextConstructor;
+let nextHeartbeatTime = 0;
 
 const glowingParticles = Array.from({ length: 36 }, (_, index) => ({
   x: (index * 173.3 + 41) % canvas.width,
