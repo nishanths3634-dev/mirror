@@ -41,6 +41,10 @@ const mirrors = [
   { x1: 560, y1: 430, x2: 600, y2: 390 },
   { x1: 658, y1: 185, x2: 658, y2: 275, wallMounted: true },
 ];
+const phantoms = [
+  { x: 355, y: 400, radius: 18 },
+  { x: 580, y: 230, radius: 18 },
+];
 const colliders = [...walls, ...glassBarriers];
 const rayObstacles = [
   ...walls.map((rectangle) => ({ rectangle, type: "wall" })),
@@ -293,6 +297,59 @@ function traceRay(originX, originY, directionX, directionY) {
   return segments;
 }
 
+function isPhantomRevealed(phantom, segments) {
+  return segments.some((segment) => {
+    if (!segment.reflected) {
+      return false;
+    }
+
+    const lineX = segment.x2 - segment.x1;
+    const lineY = segment.y2 - segment.y1;
+    const lineLengthSquared = lineX * lineX + lineY * lineY;
+    const projection = lineLengthSquared === 0
+      ? 0
+      : Math.max(0, Math.min(1, (
+        (phantom.x - segment.x1) * lineX +
+        (phantom.y - segment.y1) * lineY
+      ) / lineLengthSquared));
+    const nearestX = segment.x1 + projection * lineX;
+    const nearestY = segment.y1 + projection * lineY;
+    const distanceX = phantom.x - nearestX;
+    const distanceY = phantom.y - nearestY;
+
+    return distanceX * distanceX + distanceY * distanceY <= phantom.radius * phantom.radius;
+  });
+}
+
+function drawPhantom(phantom) {
+  const x = phantom.x;
+  const y = phantom.y;
+  const radius = phantom.radius;
+
+  context.save();
+  context.shadowColor = "rgba(183, 155, 255, 0.95)";
+  context.shadowBlur = 18;
+  context.beginPath();
+  context.arc(x, y - radius * 0.25, radius * 0.65, Math.PI, 0);
+  context.lineTo(x + radius * 0.65, y + radius * 0.55);
+  context.quadraticCurveTo(x + radius * 0.32, y + radius * 0.28, x, y + radius * 0.62);
+  context.quadraticCurveTo(x - radius * 0.32, y + radius * 0.95, x - radius * 0.65, y + radius * 0.55);
+  context.closePath();
+  context.fillStyle = "rgba(187, 163, 255, 0.78)";
+  context.fill();
+  context.strokeStyle = "#e5dcff";
+  context.lineWidth = 2;
+  context.stroke();
+
+  context.shadowBlur = 5;
+  context.fillStyle = "#ffffff";
+  context.beginPath();
+  context.arc(x - 6, y - 3, 2, 0, Math.PI * 2);
+  context.arc(x + 6, y - 3, 2, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
+}
+
 function drawFloor() {
   const tileSize = 48;
   for (let y = 0; y < canvas.height; y += tileSize) {
@@ -407,6 +464,12 @@ function render() {
   }
   drawExit();
 
+  for (const phantom of phantoms) {
+    if (isPhantomRevealed(phantom, raySegments)) {
+      drawPhantom(phantom);
+    }
+  }
+
   const aimAngle = Math.atan2(directionY, directionX);
 
   context.save();
@@ -439,7 +502,7 @@ function render() {
 
   context.fillStyle = "#a7a7b7";
   context.font = "14px system-ui, sans-serif";
-  context.fillText("WASD to move  ·  Mouse to aim", 20, canvas.height - 20);
+  context.fillText("WASD to move  ·  Mouse to aim  ·  Reflected rays reveal phantoms", 20, canvas.height - 20);
 
   if (hasExited) {
     context.fillStyle = "rgba(12, 17, 24, 0.78)";
