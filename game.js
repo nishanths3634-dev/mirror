@@ -5,7 +5,10 @@ if (!context) {
   throw new Error("This browser does not support the 2D canvas API.");
 }
 
-const {
+const TOTAL_CAMPAIGN_LEVELS = globalThis.MirrorLevel.levelCount;
+let currentLevelNumber = 1;
+let levelData = globalThis.MirrorLevel.createLevel(canvas.width, canvas.height, currentLevelNumber);
+let {
   walls,
   glassBarriers,
   mirrors,
@@ -23,7 +26,7 @@ const {
   exitDoor,
   colliders,
   rayObstacles,
-} = globalThis.MirrorLevel.createLevel(canvas.width, canvas.height);
+} = levelData;
 
 const movementKeys = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]);
 const pressedKeys = new Set();
@@ -59,6 +62,7 @@ let mirrorCharge = 0;
 let remainingTime = 150;
 let elapsedTime = 0;
 let score = 0;
+let levelStartingScore = 0;
 let switchSyncTime = null;
 let switchPuzzleRewarded = false;
 let playerThreatened = false;
@@ -86,7 +90,7 @@ const {
 
 const raycaster = globalThis.MirrorRaycasting.createRaycaster({
   getMirrors: getActiveMirrors,
-  obstacles: rayObstacles,
+  getObstacles: () => rayObstacles,
   maxReflections: 8,
   maxDistance: Math.hypot(canvas.width, canvas.height) * 2,
 });
