@@ -272,6 +272,44 @@ let score = 0;
 let switchSyncTime = null;
 let switchPuzzleRewarded = false;
 let playerThreatened = false;
+let screenShakeClock = 0;
+let screenShakeDuration = 0;
+let screenShakeIntensity = 0;
+
+const glowingParticles = Array.from({ length: 36 }, (_, index) => ({
+  x: (index * 173.3 + 41) % canvas.width,
+  y: (index * 97.7 + 23) % canvas.height,
+  radius: 0.8 + index % 3 * 0.45,
+  speed: 8 + index % 5 * 2,
+  phase: index * 1.71,
+}));
+
+function triggerScreenShake(intensity, duration) {
+  screenShakeIntensity = Math.max(screenShakeIntensity, intensity);
+  screenShakeDuration = Math.max(screenShakeDuration, duration);
+}
+
+function updateScreenShake(deltaTime) {
+  screenShakeClock += deltaTime;
+  if (screenShakeDuration <= 0) {
+    screenShakeIntensity = 0;
+    return;
+  }
+
+  screenShakeDuration = Math.max(0, screenShakeDuration - deltaTime);
+  screenShakeIntensity *= Math.exp(-12 * deltaTime);
+  if (screenShakeDuration === 0) {
+    screenShakeIntensity = 0;
+  }
+}
+
+function getScreenShakeOffset() {
+  const phase = screenShakeClock * 52;
+  return {
+    x: Math.sin(phase) * screenShakeIntensity,
+    y: Math.cos(phase * 1.37) * screenShakeIntensity * 0.75,
+  };
+}
 
 window.addEventListener("keydown", (event) => {
   if (event.code === "Enter" && tutorialActive && !tutorialStarted) {
@@ -439,6 +477,7 @@ function completeTutorial() {
 }
 
 function update(deltaTime) {
+  updateScreenShake(deltaTime);
   if (hasExited || hasTimedOut || (tutorialActive && !tutorialStarted)) {
     return;
   }
@@ -496,6 +535,7 @@ function update(deltaTime) {
   if (exitUnlocked && player.x >= canvas.width - player.radius - 5 && player.y >= 290 && player.y <= 350) {
     hasExited = true;
     score += 500;
+    triggerScreenShake(9, 0.36);
   }
 }
 
@@ -513,6 +553,7 @@ function updatePressureSwitches(deltaTime) {
     if (!switchPuzzleRewarded) {
       remainingTime = Math.min(MAX_GAME_TIME, remainingTime + SWITCH_COMPLETION_TIME_BONUS);
       switchPuzzleRewarded = true;
+      triggerScreenShake(2, 0.18);
     }
     return;
   }
@@ -533,6 +574,7 @@ function updatePressureSwitches(deltaTime) {
       pressureSwitch.activated = false;
     }
     switchSyncTime = null;
+    triggerScreenShake(4, 0.24);
   }
 }
 
@@ -598,6 +640,7 @@ function updateEnemies(deltaTime) {
   );
   if (playerThreatened) {
     remainingTime = Math.max(0, remainingTime - ENEMY_CONTACT_TIME_DRAIN * deltaTime);
+    triggerScreenShake(2, 0.12);
   }
 }
 
@@ -684,6 +727,7 @@ function pullLever() {
 
   lever.activated = true;
   exitUnlocked = true;
+  triggerScreenShake(3, 0.2);
   return true;
 }
 
@@ -957,10 +1001,12 @@ function banishReflectedEnemies() {
     if (contact.isDecoy) {
       remainingTime = Math.max(0, remainingTime - DECOY_TIME_PENALTY);
       score = Math.max(0, score - 25);
+      triggerScreenShake(3, 0.18);
     } else {
       banishedEnemies.add(contact.entity);
       banishedCount += 1;
       score += 100;
+      triggerScreenShake(5, 0.24);
     }
   }
 
@@ -1069,23 +1115,27 @@ function drawFloor() {
   }
 }
 
-function drawFog() {
+function drawDarkness() {
   context.save();
-
-  const veil = context.createRadialGradient(
+  const darkness = context.createRadialGradient(
     player.x,
     player.y,
-    70,
+    65,
     player.x,
     player.y,
     Math.max(canvas.width, canvas.height),
   );
-  veil.addColorStop(0, "rgba(9, 13, 24, 0.04)");
-  veil.addColorStop(0.45, "rgba(9, 13, 24, 0.2)");
-  veil.addColorStop(1, "rgba(9, 13, 24, 0.67)");
-  context.fillStyle = veil;
+  darkness.addColorStop(0, "rgba(2, 4, 10, 0.02)");
+  darkness.addColorStop(0.3, "rgba(2, 4, 10, 0.28)");
+  darkness.addColorStop(0.68, "rgba(2, 4, 10, 0.68)");
+  darkness.addColorStop(1, "rgba(2, 4, 10, 0.82)");
+  context.fillStyle = darkness;
   context.fillRect(0, 0, canvas.width, canvas.height);
+  context.restore();
+}
 
+function drawFog() {
+  context.save();
   const fogBanks = [
     {
       x: canvas.width * (0.48 + Math.sin(elapsedTime * 0.13) * 0.12),
@@ -1115,6 +1165,45 @@ function drawFog() {
     context.fillRect(0, 0, canvas.width, canvas.height);
   }
 
+  context.restore();
+}
+
+function drawGlowingParticles() {
+  context.save();
+  context.shadowColor = "#a7edff";
+  context.shadowBlur = 9;
+
+  for (const particle of glowingParticles) {
+    const drift = screenShakeClock * particle.speed;
+    const x = particle.x + Math.sin(screenShakeClock * 0.35 + particle.phase) * 8;
+    const y = (particle.y + canvas.height - (drift % canvas.height)) % canvas.height;
+    const pulse = 0.35 + (Math.sin(screenShakeClock * 2 + particle.phase) + 1) * 0.25;
+
+    context.globalAlpha = pulse;
+    context.beginPath();
+    context.arc(x, y, particle.radius, 0, Math.PI * 2);
+    context.fillStyle = "#b8f2ff";
+    context.fill();
+  }
+
+  context.restore();
+}
+
+function drawVignette() {
+  context.save();
+  const vignette = context.createRadialGradient(
+    canvas.width / 2,
+    canvas.height / 2,
+    130,
+    canvas.width / 2,
+    canvas.height / 2,
+    Math.max(canvas.width, canvas.height) * 0.72,
+  );
+  vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
+  vignette.addColorStop(0.62, "rgba(0, 0, 0, 0.08)");
+  vignette.addColorStop(1, "rgba(0, 0, 0, 0.5)");
+  context.fillStyle = vignette;
+  context.fillRect(0, 0, canvas.width, canvas.height);
   context.restore();
 }
 
@@ -1481,6 +1570,9 @@ function render() {
   }
 
   context.clearRect(0, 0, canvas.width, canvas.height);
+  context.save();
+  const shake = getScreenShakeOffset();
+  context.translate(shake.x, shake.y);
   drawFloor();
 
   const { directionX, directionY, segments: raySegments } = traceAimedRay();
@@ -1515,6 +1607,7 @@ function render() {
   }
 
   if (!tutorialActive) {
+    drawDarkness();
     drawFog();
   }
   drawRay(raySegments);
@@ -1528,6 +1621,9 @@ function render() {
     if (isEntityRevealed(decoy, raySegments)) {
       drawDecoy(decoy);
     }
+  }
+  if (!tutorialActive) {
+    drawGlowingParticles();
   }
 
   const aimAngle = Math.atan2(directionY, directionX);
@@ -1571,6 +1667,10 @@ function render() {
   context.lineTo(mouse.x, mouse.y + 13);
   context.stroke();
 
+  context.restore();
+  if (!tutorialActive) {
+    drawVignette();
+  }
   drawHud(raySegments);
 
   context.fillStyle = "#a7a7b7";
