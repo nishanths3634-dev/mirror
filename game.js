@@ -117,6 +117,7 @@ const MAX_RAY_DISTANCE = Math.hypot(canvas.width, canvas.height) * 2;
 const RAY_EPSILON = 0.01;
 const RAY_PARALLEL_EPSILON = 1e-9;
 const MAX_MIRROR_CHARGE = 3;
+const MIRROR_BOUNCE_TIME_BONUS = 5;
 const MAX_GAME_TIME = 180;
 let previousTime = null;
 let hasExited = false;
@@ -564,6 +565,10 @@ function banishReflectedEnemies() {
   }
 
   const { segments } = traceAimedRay();
+  if (segments.some((segment) => segment.reflected)) {
+    remainingTime = Math.min(MAX_GAME_TIME, remainingTime + MIRROR_BOUNCE_TIME_BONUS);
+  }
+
   let banishedCount = 0;
 
   for (const enemy of enemies) {
