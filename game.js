@@ -59,7 +59,7 @@ let tutorialActive = true;
 let tutorialStarted = false;
 let handheldMirrorRaised = false;
 let mirrorCharge = 0;
-let remainingTime = 150;
+let remainingTime = levelData.timeLimit;
 let elapsedTime = 0;
 let score = 0;
 let levelStartingScore = 0;
@@ -147,6 +147,32 @@ window.addEventListener("keydown", (event) => {
 
   if (!event.repeat) {
     activateGameAudio();
+  }
+
+  if (hasExited) {
+    if (event.code === "Enter" || event.code === "KeyR") {
+      event.preventDefault();
+      if (!event.repeat) {
+        if (event.code === "KeyR") {
+          restartChallenge();
+        } else if (currentLevelNumber === TOTAL_CAMPAIGN_LEVELS) {
+          startNewCampaign();
+        } else {
+          startNextLevel();
+        }
+      }
+    }
+    return;
+  }
+
+  if (hasTimedOut) {
+    if (event.code === "KeyR") {
+      event.preventDefault();
+      if (!event.repeat) {
+        restartChallenge();
+      }
+    }
+    return;
   }
 
   if (event.code === "KeyR") {
@@ -242,7 +268,15 @@ canvas.addEventListener("pointerdown", (event) => {
   }
 
   activateGameAudio();
-  if (hasExited || hasTimedOut) {
+  if (hasExited) {
+    if (currentLevelNumber === TOTAL_CAMPAIGN_LEVELS) {
+      startNewCampaign();
+    } else {
+      startNextLevel();
+    }
+    return;
+  }
+  if (hasTimedOut) {
     restartChallenge();
     return;
   }
@@ -332,34 +366,39 @@ function startTutorial() {
   banishedEnemies.clear();
 }
 
-function completeTutorial() {
-  tutorialActive = false;
-  tutorialStarted = false;
-  player.x = 92;
-  player.y = canvas.height / 2;
-  player.velocityX = 0;
-  player.velocityY = 0;
-  mouse.x = player.x + 120;
-  mouse.y = player.y;
-  handheldMirrorRaised = false;
-  mirrorCharge = 0;
-  remainingTime = 150;
-  elapsedTime = 0;
-  score = 0;
-  banishedEnemies.clear();
+function loadLevel(levelNumber) {
+  currentLevelNumber = levelNumber;
+  levelData = globalThis.MirrorLevel.createLevel(canvas.width, canvas.height, levelNumber);
+  ({
+    walls,
+    glassBarriers,
+    mirrors,
+    enemies,
+    initialEnemyStates,
+    tutorialMirrors,
+    tutorialEnemies,
+    banishedEnemies,
+    pressureSwitches,
+    mirrorChargeShards,
+    timeBonuses,
+    falseReflections,
+    decoys,
+    lever,
+    exitDoor,
+    colliders,
+    rayObstacles,
+  } = levelData);
 }
 
-function restartChallenge() {
+function resetLevelState() {
   hasExited = false;
   exitUnlocked = false;
   hasTimedOut = false;
-  tutorialActive = false;
-  tutorialStarted = false;
   handheldMirrorRaised = false;
   mirrorCharge = 0;
-  remainingTime = 150;
+  remainingTime = levelData.timeLimit;
   elapsedTime = 0;
-  score = 0;
+  score = levelStartingScore;
   switchSyncTime = null;
   switchPuzzleRewarded = false;
   playerThreatened = false;
@@ -390,6 +429,44 @@ function restartChallenge() {
   lever.activated = false;
   banishedEnemies.clear();
   syncMirrorHum();
+}
+
+function completeTutorial() {
+  tutorialActive = false;
+  tutorialStarted = false;
+  score = 0;
+  levelStartingScore = 0;
+  loadLevel(1);
+  resetLevelState();
+}
+
+function startNextLevel() {
+  if (currentLevelNumber >= TOTAL_CAMPAIGN_LEVELS) {
+    startNewCampaign();
+    return;
+  }
+
+  loadLevel(currentLevelNumber + 1);
+  tutorialActive = false;
+  tutorialStarted = false;
+  levelStartingScore = score;
+  resetLevelState();
+}
+
+function startNewCampaign() {
+  score = 0;
+  levelStartingScore = 0;
+  loadLevel(1);
+  tutorialActive = true;
+  tutorialStarted = false;
+  resetLevelState();
+}
+
+function restartChallenge() {
+  tutorialActive = false;
+  tutorialStarted = false;
+  loadLevel(currentLevelNumber);
+  resetLevelState();
   playGameSound("restart");
 }
 
@@ -1248,17 +1325,19 @@ function drawHud(raySegments) {
   context.strokeRect(16, 10, canvas.width - 32, 72);
   context.fillStyle = "#edf1f7";
   context.font = "bold 14px system-ui, sans-serif";
-  context.fillText(`SCORE ${score}`, 30, 36);
-  context.fillText(`ENEMIES ${remainingEnemies}/${activeEnemies.length}`, 155, 36);
-  context.fillText(`MIRRORS ${activeMirrors.length}`, 330, 36);
-  context.fillText(`SWITCHES ${activatedSwitches}/${pressureSwitches.length}`, 455, 36);
   context.fillText(
-    tutorialActive ? "STATIC" : `HAND (M) ${handheldMirrorRaised ? "UP" : "DOWN"}`,
-    650,
+    tutorialActive
+      ? "AWAKENING · SEVEN-LEVEL CAMPAIGN"
+      : `LEVEL ${currentLevelNumber}/${TOTAL_CAMPAIGN_LEVELS} · ${levelData.title}`,
+    30,
     36,
   );
+  context.fillText(`SCORE ${score}`, 330, 36);
+  context.fillText(`ENEMIES ${remainingEnemies}/${activeEnemies.length}`, 430, 36);
+  context.fillText(`MIRRORS ${activeMirrors.length}`, 560, 36);
+  context.fillText(`SWITCHES ${activatedSwitches}/${pressureSwitches.length}`, 660, 36);
   context.fillStyle = remainingTime <= 20 || playerThreatened ? "#ff8593" : "#a8ffda";
-  context.fillText(`TIME ${Math.ceil(remainingTime)}s`, 820, 36);
+  context.fillText(`TIME ${Math.ceil(remainingTime)}s`, 840, 36);
 
   context.fillStyle = "#c3c8d1";
   context.font = "bold 11px system-ui, sans-serif";
@@ -1272,11 +1351,8 @@ function drawHud(raySegments) {
   context.fillStyle = "#e5e9f0";
   context.fillText(`${mirrorCharge}/${chargeCapacity}`, barX + barWidth + 10, 65);
   context.fillStyle = "#d9a0f2";
-  context.fillText(
-    tutorialActive ? "TRAINING" : `DECOY -1 CHARGE/-${DECOY_TIME_PENALTY}s`,
-    390,
-    65,
-  );
+  context.fillText(`HAND ${handheldMirrorRaised ? "UP" : "DOWN"}`, 355, 65);
+  context.fillText(`DECOYS ${getActiveDecoys().length}`, 450, 65);
   context.fillStyle = switchSyncTime === null ? "#c3c8d1" : "#f4c95d";
   context.fillText(
     activatedSwitches === pressureSwitches.length
@@ -1284,15 +1360,15 @@ function drawHud(raySegments) {
       : switchSyncTime === null
         ? "SYNC --"
         : `SYNC ${Math.ceil(switchSyncTime)}s`,
-    565,
+    555,
     65,
   );
   context.fillStyle = mirrorBounces >= 2 ? "#a8ffda" : "#c3c8d1";
-  context.fillText(`CHAIN ${mirrorBounces}`, 650, 65);
+  context.fillText(`CHAIN ${mirrorBounces}`, 660, 65);
   context.fillStyle = "#ff9caa";
   context.fillText(
     tutorialActive ? "SAFE TUTORIAL" : `TOUCH -${ENEMY_CONTACT_TIME_DRAIN}s/s`,
-    740,
+    755,
     65,
   );
 }
@@ -1325,8 +1401,8 @@ function drawTutorialIntro() {
   context.fillText("AWAKENING", 56, 61);
   context.fillStyle = "#edf1f7";
   context.font = "16px system-ui, sans-serif";
-  context.fillText("Tutorial · fixed mirror · two enemies", 56, 91);
-  context.fillText("Aim through the mirror to reveal the Wraith and Stalker, then banish both.", 56, 120);
+  context.fillText("Learn the mirror, then clear seven increasingly difficult levels.", 56, 91);
+  context.fillText("Aim through the fixed mirror to reveal the Wraith and Stalker, then banish both.", 56, 120);
   context.fillText("WASD moves · Mouse aims · 2 training charges", 56, 148);
   context.fillStyle = "#f4c95d";
   context.font = "bold 15px system-ui, sans-serif";
@@ -1449,7 +1525,7 @@ function render() {
   context.fillText(
     tutorialActive
       ? "Tutorial: reflected rays reveal both enemies · Space / click to banish"
-      : `FINAL CHALLENGE · banish all 9 · WASD · Mouse · M mirror · Space/click · A/B/C 30s + E exit · ${
+      : `LEVEL ${currentLevelNumber}/${TOTAL_CAMPAIGN_LEVELS} · WASD move · Mouse aim · Space/click banish · M mirror · E lever · R retry · ${
         audioStatus.unavailable ? "AUDIO N/A" : `V AUDIO ${audioStatus.muted ? "OFF" : "ON"}`
       }`,
     20,
@@ -1462,9 +1538,21 @@ function render() {
     context.fillStyle = "#a8ffda";
     context.font = "bold 36px system-ui, sans-serif";
     context.textAlign = "center";
-    context.fillText("EXIT REACHED", canvas.width / 2, canvas.height / 2);
+    context.fillText(
+      currentLevelNumber === TOTAL_CAMPAIGN_LEVELS
+        ? "CAMPAIGN COMPLETE"
+        : `LEVEL ${currentLevelNumber} COMPLETE`,
+      canvas.width / 2,
+      canvas.height / 2,
+    );
     context.font = "16px system-ui, sans-serif";
-    context.fillText("Press R or click to restart", canvas.width / 2, canvas.height / 2 + 38);
+    context.fillText(
+      currentLevelNumber === TOTAL_CAMPAIGN_LEVELS
+        ? `All ${TOTAL_CAMPAIGN_LEVELS} levels cleared · Score ${score} · Enter/click new run`
+        : `${levelData.title} cleared · Score ${score} · Enter/click next · R replay`,
+      canvas.width / 2,
+      canvas.height / 2 + 38,
+    );
     context.textAlign = "start";
   } else if (hasTimedOut) {
     context.fillStyle = "rgba(12, 17, 24, 0.82)";
@@ -1474,7 +1562,11 @@ function render() {
     context.textAlign = "center";
     context.fillText("TIME EXPIRED", canvas.width / 2, canvas.height / 2);
     context.font = "16px system-ui, sans-serif";
-    context.fillText("Press R or click to retry", canvas.width / 2, canvas.height / 2 + 38);
+    context.fillText(
+      `Level ${currentLevelNumber}/${TOTAL_CAMPAIGN_LEVELS} · Press R or click to retry`,
+      canvas.width / 2,
+      canvas.height / 2 + 38,
+    );
     context.textAlign = "start";
   }
 }

@@ -1,5 +1,5 @@
 globalThis.MirrorRaycasting = (() => {
-  function createRaycaster({ getMirrors, obstacles, maxReflections, maxDistance }) {
+  function createRaycaster({ getMirrors, getObstacles, maxReflections, maxDistance }) {
     const RAY_EPSILON = 0.01;
     const RAY_PARALLEL_EPSILON = 1e-9;
 
@@ -35,7 +35,7 @@ globalThis.MirrorRaycasting = (() => {
     function findNearestObstacleHit(originX, originY, directionX, directionY) {
       let nearestHit = null;
 
-      for (const { rectangle, type } of obstacles) {
+      for (const { rectangle, type } of getObstacles()) {
         const distance = rayRectangleDistance(originX, originY, directionX, directionY, rectangle);
         if (distance !== null && (nearestHit === null || distance < nearestHit.distance)) {
           nearestHit = { distance, type };
