@@ -121,6 +121,23 @@ const enemies = [
     radius: 19,
   },
 ];
+const tutorialMirrors = [mirrors[0]];
+const tutorialEnemies = [
+  {
+    type: "wraith",
+    label: "WRAITH",
+    x: 355,
+    y: 400,
+    radius: 18,
+  },
+  {
+    type: "stalker",
+    label: "STALKER",
+    x: 355,
+    y: 470,
+    radius: 17,
+  },
+];
 const banishedEnemies = new Set();
 const pressureSwitches = [
   { x: 120, y: 205, radius: 22, label: "A", activated: false },
@@ -159,12 +176,20 @@ let previousTime = null;
 let hasExited = false;
 let exitUnlocked = false;
 let hasTimedOut = false;
+let tutorialActive = true;
+let tutorialStarted = false;
 let mirrorCharge = 0;
 let remainingTime = 120;
 let elapsedTime = 0;
 let score = 0;
 
 window.addEventListener("keydown", (event) => {
+  if (event.code === "Enter" && tutorialActive && !tutorialStarted) {
+    event.preventDefault();
+    startTutorial();
+    return;
+  }
+
   if (event.code === "Space") {
     event.preventDefault();
     if (!event.repeat) {
@@ -209,18 +234,65 @@ function updateMouseFromPointer(event) {
 canvas.addEventListener("pointermove", updateMouseFromPointer);
 
 canvas.addEventListener("pointerdown", (event) => {
-  if (event.button === 0 && updateMouseFromPointer(event)) {
+  if (event.button !== 0) {
+    return;
+  }
+
+  if (tutorialActive && !tutorialStarted) {
+    startTutorial();
+    return;
+  }
+
+  if (updateMouseFromPointer(event)) {
     banishReflectedEnemies();
   }
 });
 
+function getActiveEnemies() {
+  return tutorialActive ? tutorialEnemies : enemies;
+}
+
+function getActiveMirrors() {
+  return tutorialActive ? tutorialMirrors : mirrors;
+}
+
+function startTutorial() {
+  tutorialStarted = true;
+  player.x = 300;
+  player.y = 250;
+  player.velocityX = 0;
+  player.velocityY = 0;
+  mouse.x = 500;
+  mouse.y = 250;
+  mirrorCharge = tutorialEnemies.length;
+  banishedEnemies.clear();
+}
+
+function completeTutorial() {
+  tutorialActive = false;
+  tutorialStarted = false;
+  player.x = 92;
+  player.y = canvas.height / 2;
+  player.velocityX = 0;
+  player.velocityY = 0;
+  mouse.x = player.x + 120;
+  mouse.y = player.y;
+  mirrorCharge = 0;
+  remainingTime = 120;
+  elapsedTime = 0;
+  score = 0;
+  banishedEnemies.clear();
+}
+
 function update(deltaTime) {
-  if (hasExited || hasTimedOut) {
+  if (hasExited || hasTimedOut || (tutorialActive && !tutorialStarted)) {
     return;
   }
 
-  remainingTime = Math.max(0, remainingTime - deltaTime);
-  elapsedTime += deltaTime;
+  if (!tutorialActive) {
+    remainingTime = Math.max(0, remainingTime - deltaTime);
+    elapsedTime += deltaTime;
+  }
 
   let directionX = Number(pressedKeys.has("KeyD")) - Number(pressedKeys.has("KeyA"));
   let directionY = Number(pressedKeys.has("KeyS")) - Number(pressedKeys.has("KeyW"));
@@ -251,6 +323,10 @@ function update(deltaTime) {
   player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
   player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y));
 
+  if (tutorialActive) {
+    return;
+  }
+
   for (const pressureSwitch of pressureSwitches) {
     const distance = Math.hypot(player.x - pressureSwitch.x, player.y - pressureSwitch.y);
     if (distance <= player.radius + pressureSwitch.radius) {
@@ -274,6 +350,10 @@ function update(deltaTime) {
 }
 
 function updateEnemies(deltaTime) {
+  if (tutorialActive) {
+    return;
+  }
+
   for (const enemy of enemies) {
     if (banishedEnemies.has(enemy)) {
       continue;
@@ -369,7 +449,12 @@ function collectPickups() {
 }
 
 function pullLever() {
-  if (hasExited || hasTimedOut || Math.hypot(player.x - lever.x, player.y - lever.y) > player.radius + 32) {
+  if (
+    tutorialActive ||
+    hasExited ||
+    hasTimedOut ||
+    Math.hypot(player.x - lever.x, player.y - lever.y) > player.radius + 32
+  ) {
     return false;
   }
 
@@ -473,7 +558,7 @@ function findNearestObstacleHit(originX, originY, directionX, directionY) {
 function findNearestMirrorHit(originX, originY, directionX, directionY) {
   let nearestHit = null;
 
-  for (const mirror of mirrors) {
+  for (const mirror of getActiveMirrors()) {
     const segmentX = mirror.x2 - mirror.x1;
     const segmentY = mirror.y2 - mirror.y1;
     const offsetX = mirror.x1 - originX;
@@ -600,6 +685,9 @@ function traceAimedRay() {
 }
 
 function banishReflectedEnemies() {
+  if (tutorialActive && !tutorialStarted) {
+    return 0;
+  }
   if (hasExited || hasTimedOut || mirrorCharge === 0) {
     return 0;
   }
@@ -610,8 +698,9 @@ function banishReflectedEnemies() {
   }
 
   let banishedCount = 0;
+  const targets = getActiveEnemies();
 
-  for (const enemy of enemies) {
+  for (const enemy of targets) {
     if (
       mirrorCharge > 0 &&
       !banishedEnemies.has(enemy) &&
@@ -622,6 +711,14 @@ function banishReflectedEnemies() {
       banishedCount += 1;
       score += 100;
     }
+  }
+
+  if (
+    tutorialActive &&
+    tutorialStarted &&
+    targets.every((enemy) => banishedEnemies.has(enemy))
+  ) {
+    completeTutorial();
   }
 
   return banishedCount;
