@@ -50,6 +50,19 @@ const pressureSwitches = [
   { x: 120, y: 205, radius: 22, label: "A", activated: false },
   { x: 560, y: 455, radius: 22, label: "B", activated: false },
 ];
+const mirrorChargeShards = [
+  { x: 120, y: 320, radius: 12, collected: false },
+  { x: 370, y: 320, radius: 12, collected: false },
+  { x: 560, y: 455, radius: 12, collected: false },
+];
+const timeBonuses = [
+  { x: 300, y: 420, radius: 14, seconds: 15, collected: false },
+  { x: 620, y: 340, radius: 14, seconds: 15, collected: false },
+];
+const falseReflections = [
+  { x1: 355, y1: 250, x2: 425, y2: 320, phase: 0 },
+  { x1: 580, y1: 410, x2: 645, y2: 345, phase: Math.PI },
+];
 const lever = { x: 835, y: 320, activated: false };
 const exitDoor = { x: canvas.width - 32, y: 265, width: 12, height: 110 };
 const colliders = [...walls, ...glassBarriers];
@@ -61,9 +74,15 @@ const MAX_RAY_REFLECTIONS = 8;
 const MAX_RAY_DISTANCE = Math.hypot(canvas.width, canvas.height) * 2;
 const RAY_EPSILON = 0.01;
 const RAY_PARALLEL_EPSILON = 1e-9;
+const MAX_MIRROR_CHARGE = 3;
+const MAX_GAME_TIME = 180;
 let previousTime = null;
 let hasExited = false;
 let exitUnlocked = false;
+let hasTimedOut = false;
+let mirrorCharge = 0;
+let remainingTime = 120;
+let elapsedTime = 0;
 
 window.addEventListener("keydown", (event) => {
   if (event.code === "Space") {
@@ -116,9 +135,12 @@ canvas.addEventListener("pointerdown", (event) => {
 });
 
 function update(deltaTime) {
-  if (hasExited) {
+  if (hasExited || hasTimedOut) {
     return;
   }
+
+  remainingTime = Math.max(0, remainingTime - deltaTime);
+  elapsedTime += deltaTime;
 
   let directionX = Number(pressedKeys.has("KeyD")) - Number(pressedKeys.has("KeyA"));
   let directionY = Number(pressedKeys.has("KeyS")) - Number(pressedKeys.has("KeyW"));
@@ -156,14 +178,44 @@ function update(deltaTime) {
     }
   }
 
+  collectPickups();
+  if (remainingTime <= 0) {
+    hasTimedOut = true;
+    pressedKeys.clear();
+    return;
+  }
+
   exitUnlocked = lever.activated && pressureSwitches.every((pressureSwitch) => pressureSwitch.activated);
   if (exitUnlocked && player.x >= canvas.width - player.radius - 5 && player.y >= 290 && player.y <= 350) {
     hasExited = true;
   }
 }
 
+function collectPickups() {
+  for (const shard of mirrorChargeShards) {
+    if (
+      !shard.collected &&
+      mirrorCharge < MAX_MIRROR_CHARGE &&
+      Math.hypot(player.x - shard.x, player.y - shard.y) <= player.radius + shard.radius
+    ) {
+      shard.collected = true;
+      mirrorCharge += 1;
+    }
+  }
+
+  for (const bonus of timeBonuses) {
+    if (
+      !bonus.collected &&
+      Math.hypot(player.x - bonus.x, player.y - bonus.y) <= player.radius + bonus.radius
+    ) {
+      bonus.collected = true;
+      remainingTime = Math.min(MAX_GAME_TIME, remainingTime + bonus.seconds);
+    }
+  }
+}
+
 function pullLever() {
-  if (hasExited || Math.hypot(player.x - lever.x, player.y - lever.y) > player.radius + 32) {
+  if (hasExited || hasTimedOut || Math.hypot(player.x - lever.x, player.y - lever.y) > player.radius + 32) {
     return false;
   }
 
@@ -394,7 +446,7 @@ function traceAimedRay() {
 }
 
 function banishReflectedPhantoms() {
-  if (hasExited) {
+  if (hasExited || hasTimedOut || mirrorCharge === 0) {
     return 0;
   }
 
@@ -402,8 +454,13 @@ function banishReflectedPhantoms() {
   let banishedCount = 0;
 
   for (const phantom of phantoms) {
-    if (!banishedPhantoms.has(phantom) && isPhantomRevealed(phantom, segments)) {
+    if (
+      mirrorCharge > 0 &&
+      !banishedPhantoms.has(phantom) &&
+      isPhantomRevealed(phantom, segments)
+    ) {
       banishedPhantoms.add(phantom);
+      mirrorCharge -= 1;
       banishedCount += 1;
     }
   }
