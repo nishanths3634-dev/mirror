@@ -45,6 +45,7 @@ const phantoms = [
   { x: 355, y: 400, radius: 18 },
   { x: 580, y: 230, radius: 18 },
 ];
+const banishedPhantoms = new Set();
 const colliders = [...walls, ...glassBarriers];
 const rayObstacles = [
   ...walls.map((rectangle) => ({ rectangle, type: "wall" })),
@@ -58,6 +59,14 @@ let previousTime = null;
 let hasExited = false;
 
 window.addEventListener("keydown", (event) => {
+  if (event.code === "Space") {
+    event.preventDefault();
+    if (!event.repeat) {
+      banishReflectedPhantoms();
+    }
+    return;
+  }
+
   if (movementKeys.has(event.code)) {
     pressedKeys.add(event.code);
     event.preventDefault();
@@ -72,14 +81,23 @@ window.addEventListener("blur", () => {
   pressedKeys.clear();
 });
 
-canvas.addEventListener("pointermove", (event) => {
+function updateMouseFromPointer(event) {
   const bounds = canvas.getBoundingClientRect();
   if (bounds.width === 0 || bounds.height === 0) {
-    return;
+    return false;
   }
 
   mouse.x = ((event.clientX - bounds.left) / bounds.width) * canvas.width;
   mouse.y = ((event.clientY - bounds.top) / bounds.height) * canvas.height;
+  return true;
+}
+
+canvas.addEventListener("pointermove", updateMouseFromPointer);
+
+canvas.addEventListener("pointerdown", (event) => {
+  if (event.button === 0 && updateMouseFromPointer(event)) {
+    banishReflectedPhantoms();
+  }
 });
 
 function update(deltaTime) {
@@ -321,6 +339,38 @@ function isPhantomRevealed(phantom, segments) {
   });
 }
 
+function traceAimedRay() {
+  const aimX = mouse.x - player.x;
+  const aimY = mouse.y - player.y;
+  const aimLength = Math.hypot(aimX, aimY);
+  const directionX = aimLength > 0 ? aimX / aimLength : 1;
+  const directionY = aimLength > 0 ? aimY / aimLength : 0;
+
+  return {
+    directionX,
+    directionY,
+    segments: traceRay(player.x, player.y, directionX, directionY),
+  };
+}
+
+function banishReflectedPhantoms() {
+  if (hasExited) {
+    return 0;
+  }
+
+  const { segments } = traceAimedRay();
+  let banishedCount = 0;
+
+  for (const phantom of phantoms) {
+    if (!banishedPhantoms.has(phantom) && isPhantomRevealed(phantom, segments)) {
+      banishedPhantoms.add(phantom);
+      banishedCount += 1;
+    }
+  }
+
+  return banishedCount;
+}
+
 function drawPhantom(phantom) {
   const x = phantom.x;
   const y = phantom.y;
@@ -445,12 +495,7 @@ function render() {
   context.clearRect(0, 0, canvas.width, canvas.height);
   drawFloor();
 
-  const aimX = mouse.x - player.x;
-  const aimY = mouse.y - player.y;
-  const aimLength = Math.hypot(aimX, aimY);
-  const directionX = aimLength > 0 ? aimX / aimLength : 1;
-  const directionY = aimLength > 0 ? aimY / aimLength : 0;
-  const raySegments = traceRay(player.x, player.y, directionX, directionY);
+  const { directionX, directionY, segments: raySegments } = traceAimedRay();
   drawRay(raySegments);
 
   for (const wall of walls) {
@@ -465,7 +510,7 @@ function render() {
   drawExit();
 
   for (const phantom of phantoms) {
-    if (isPhantomRevealed(phantom, raySegments)) {
+    if (!banishedPhantoms.has(phantom) && isPhantomRevealed(phantom, raySegments)) {
       drawPhantom(phantom);
     }
   }
@@ -502,7 +547,12 @@ function render() {
 
   context.fillStyle = "#a7a7b7";
   context.font = "14px system-ui, sans-serif";
-  context.fillText("WASD to move  ·  Mouse to aim  ·  Reflected rays reveal phantoms", 20, canvas.height - 20);
+  context.fillText(
+    "WASD move  ·  Mouse aim  ·  Space / click to banish reflected phantoms",
+    20,
+    canvas.height - 20,
+  );
+  context.fillText(`${banishedPhantoms.size}/${phantoms.length} banished`, canvas.width - 140, 24);
 
   if (hasExited) {
     context.fillStyle = "rgba(12, 17, 24, 0.78)";
