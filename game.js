@@ -138,7 +138,7 @@ const mirrorChargeShards = [
   { x: 120, y: 320, radius: 12, collected: false },
   { x: 370, y: 320, radius: 12, collected: false },
   { x: 560, y: 455, radius: 12, collected: false },
-  { x: 585, y: 335, radius: 12, collected: false },
+  { x: 530, y: 335, radius: 12, collected: false },
 ];
 const timeBonuses = [
   { x: 300, y: 420, radius: 14, seconds: 15, collected: false },
@@ -150,7 +150,7 @@ const falseReflections = [
 ];
 const decoys = [
   { x: 405, y: 335, radius: 15, label: "DECOY" },
-  { x: 625, y: 335, radius: 15, label: "DECOY" },
+  { x: 700, y: 340, radius: 15, label: "DECOY" },
 ];
 const lever = { x: 835, y: 320, activated: false };
 const exitDoor = { x: canvas.width - 32, y: 265, width: 12, height: 110 };
@@ -163,7 +163,7 @@ const MAX_RAY_REFLECTIONS = 8;
 const MAX_RAY_DISTANCE = Math.hypot(canvas.width, canvas.height) * 2;
 const RAY_EPSILON = 0.01;
 const RAY_PARALLEL_EPSILON = 1e-9;
-const MAX_MIRROR_CHARGE = 3;
+const MAX_MIRROR_CHARGE = 4;
 const MIRROR_BOUNCE_TIME_BONUS = 5;
 const DECOY_TIME_PENALTY = 8;
 const MAX_GAME_TIME = 180;
@@ -254,6 +254,10 @@ canvas.addEventListener("pointerdown", (event) => {
 
 function getActiveEnemies() {
   return tutorialActive ? tutorialEnemies : enemies;
+}
+
+function getActiveDecoys() {
+  return tutorialActive ? [] : decoys;
 }
 
 function getActiveMirrors() {
@@ -791,7 +795,7 @@ function banishReflectedEnemies() {
   }
 
   const contacts = [
-    ...decoys.map((decoy) => ({ entity: decoy, isDecoy: true })),
+    ...getActiveDecoys().map((decoy) => ({ entity: decoy, isDecoy: true })),
     ...getActiveEnemies()
       .filter((enemy) => !banishedEnemies.has(enemy))
       .map((enemy) => ({ entity: enemy, isDecoy: false })),
@@ -1206,7 +1210,7 @@ function drawHud() {
   context.fillStyle = "#e5e9f0";
   context.fillText(`${mirrorCharge}/${MAX_MIRROR_CHARGE}`, barX + barWidth + 10, 65);
   context.fillStyle = "#d9a0f2";
-  context.fillText(`DECOYS COST 1 CHARGE + ${DECOY_TIME_PENALTY}s`, 390, 65);
+  context.fillText(`DECOYS COST 1 CHARGE, -${DECOY_TIME_PENALTY}s`, 390, 65);
 }
 
 function drawTutorialIntro() {
@@ -1291,7 +1295,7 @@ function render() {
       drawEnemy(enemy);
     }
   }
-  for (const decoy of decoys) {
+  for (const decoy of getActiveDecoys()) {
     if (isEntityRevealed(decoy, raySegments)) {
       drawDecoy(decoy);
     }
