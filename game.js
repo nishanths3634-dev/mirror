@@ -33,8 +33,8 @@ const walls = [
   { x: 730, y: 365, width: 22, height: 170 },
 ];
 const glassBarriers = [
-  { x: 465, y: 95, width: 20, height: 205 },
-  { x: 465, y: 340, width: 20, height: 205 },
+  { x: 465, y: 95, width: 20, height: 180 },
+  { x: 465, y: 365, width: 20, height: 180 },
 ];
 const mirrors = [
   { x1: 335, y1: 230, x2: 375, y2: 270 },
