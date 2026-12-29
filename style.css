@@ -17,7 +17,7 @@ body {
 }
 
 main {
-  width: min(100%, 960px, calc(150vh - 72px));
+  width: min(100%, 960px, calc(150vh - 74px));
 }
 
 #game-canvas {
