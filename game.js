@@ -86,40 +86,6 @@ const enemies = [
     velocityY: 0,
     radius: 19,
   },
-  {
-    type: "stalker",
-    label: "STALKER II",
-    x: 590,
-    y: 480,
-    anchorX: 590,
-    anchorY: 480,
-    patrolAxis: "x",
-    patrolMin: 565,
-    patrolMax: 620,
-    patrolDirection: -1,
-    alertRange: 190,
-    speed: 76,
-    velocityX: 0,
-    velocityY: 0,
-    radius: 17,
-  },
-  {
-    type: "hunter",
-    label: "HUNTER II",
-    x: 850,
-    y: 220,
-    anchorX: 850,
-    anchorY: 220,
-    patrolAxis: "y",
-    patrolMin: 180,
-    patrolMax: 270,
-    patrolDirection: 1,
-    alertRange: 540,
-    speed: 128,
-    velocityX: 0,
-    velocityY: 0,
-    radius: 19,
-  },
 ];
 const tutorialMirrors = [mirrors[0]];
 const tutorialEnemies = [
@@ -147,8 +113,6 @@ const mirrorChargeShards = [
   { x: 120, y: 320, radius: 12, collected: false },
   { x: 370, y: 320, radius: 12, collected: false },
   { x: 560, y: 455, radius: 12, collected: false },
-  { x: 620, y: 450, radius: 12, collected: false },
-  { x: 820, y: 280, radius: 12, collected: false },
 ];
 const timeBonuses = [
   { x: 300, y: 420, radius: 14, seconds: 15, collected: false },
@@ -169,7 +133,7 @@ const MAX_RAY_REFLECTIONS = 8;
 const MAX_RAY_DISTANCE = Math.hypot(canvas.width, canvas.height) * 2;
 const RAY_EPSILON = 0.01;
 const RAY_PARALLEL_EPSILON = 1e-9;
-const MAX_MIRROR_CHARGE = 5;
+const MAX_MIRROR_CHARGE = 3;
 const MIRROR_BOUNCE_TIME_BONUS = 5;
 const MAX_GAME_TIME = 180;
 let previousTime = null;
@@ -178,6 +142,7 @@ let exitUnlocked = false;
 let hasTimedOut = false;
 let tutorialActive = true;
 let tutorialStarted = false;
+let handheldMirrorRaised = false;
 let mirrorCharge = 0;
 let remainingTime = 120;
 let elapsedTime = 0;
@@ -202,6 +167,14 @@ window.addEventListener("keydown", (event) => {
     event.preventDefault();
     if (!event.repeat) {
       pullLever();
+    }
+    return;
+  }
+
+  if (event.code === "KeyM") {
+    event.preventDefault();
+    if (!event.repeat && !tutorialActive) {
+      handheldMirrorRaised = !handheldMirrorRaised;
     }
     return;
   }
@@ -253,7 +226,34 @@ function getActiveEnemies() {
 }
 
 function getActiveMirrors() {
-  return tutorialActive ? tutorialMirrors : mirrors;
+  if (tutorialActive) {
+    return tutorialMirrors;
+  }
+
+  return handheldMirrorRaised ? [...mirrors, getHandheldMirror()] : mirrors;
+}
+
+function getHandheldMirror() {
+  const aimX = mouse.x - player.x;
+  const aimY = mouse.y - player.y;
+  const aimLength = Math.hypot(aimX, aimY);
+  const directionX = aimLength > 0 ? aimX / aimLength : 1;
+  const directionY = aimLength > 0 ? aimY / aimLength : 0;
+  const aimAngle = Math.atan2(directionY, directionX);
+  const centerX = player.x + directionX * 32;
+  const centerY = player.y + directionY * 32;
+  const mirrorAngle = aimAngle + Math.PI / 4;
+  const halfLength = 18;
+  const offsetX = Math.cos(mirrorAngle) * halfLength;
+  const offsetY = Math.sin(mirrorAngle) * halfLength;
+
+  return {
+    x1: centerX - offsetX,
+    y1: centerY - offsetY,
+    x2: centerX + offsetX,
+    y2: centerY + offsetY,
+    handheld: true,
+  };
 }
 
 function startTutorial() {
@@ -277,6 +277,7 @@ function completeTutorial() {
   player.velocityY = 0;
   mouse.x = player.x + 120;
   mouse.y = player.y;
+  handheldMirrorRaised = false;
   mirrorCharge = 0;
   remainingTime = 120;
   elapsedTime = 0;
