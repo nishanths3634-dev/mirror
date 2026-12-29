@@ -64,8 +64,8 @@ const enemies = [
     patrolMin: 535,
     patrolMax: 625,
     patrolDirection: 1,
-    alertRange: 220,
-    speed: 94,
+    alertRange: 200,
+    speed: 82,
     velocityX: 0,
     velocityY: 0,
     radius: 17,
@@ -85,8 +85,8 @@ const enemies = [
     patrolMin: 550,
     patrolMax: 625,
     patrolDirection: -1,
-    alertRange: 290,
-    speed: 106,
+    alertRange: 260,
+    speed: 92,
     velocityX: 0,
     velocityY: 0,
     radius: 17,
@@ -106,8 +106,8 @@ const enemies = [
     patrolMin: 420,
     patrolMax: 575,
     patrolDirection: 1,
-    alertRange: 600,
-    speed: 155,
+    alertRange: 540,
+    speed: 135,
     velocityX: 0,
     velocityY: 0,
     radius: 19,
@@ -143,8 +143,8 @@ const enemies = [
     patrolMin: 425,
     patrolMax: 555,
     patrolDirection: -1,
-    alertRange: 260,
-    speed: 112,
+    alertRange: 230,
+    speed: 96,
     velocityX: 0,
     velocityY: 0,
     radius: 17,
@@ -164,8 +164,8 @@ const enemies = [
     patrolMin: 760,
     patrolMax: 885,
     patrolDirection: -1,
-    alertRange: 340,
-    speed: 116,
+    alertRange: 300,
+    speed: 100,
     velocityX: 0,
     velocityY: 0,
     radius: 17,
@@ -185,8 +185,8 @@ const enemies = [
     patrolMin: 520,
     patrolMax: 625,
     patrolDirection: 1,
-    alertRange: 650,
-    speed: 170,
+    alertRange: 580,
+    speed: 148,
     velocityX: 0,
     velocityY: 0,
     radius: 19,
@@ -252,13 +252,13 @@ const MAX_RAY_REFLECTIONS = 8;
 const MAX_RAY_DISTANCE = Math.hypot(canvas.width, canvas.height) * 2;
 const RAY_EPSILON = 0.01;
 const RAY_PARALLEL_EPSILON = 1e-9;
-const MAX_MIRROR_CHARGE = 9;
+const MAX_MIRROR_CHARGE = 10;
 const MIRROR_BOUNCE_TIME_BONUS = 5;
-const DECOY_TIME_PENALTY = 8;
+const DECOY_TIME_PENALTY = 6;
 const SWITCH_SYNC_WINDOW = 30;
 const SWITCH_COMPLETION_TIME_BONUS = 10;
-const ENEMY_CONTACT_TIME_DRAIN = 8;
-const MAX_GAME_TIME = 180;
+const ENEMY_CONTACT_TIME_DRAIN = 5;
+const MAX_GAME_TIME = 210;
 let previousTime = null;
 let hasExited = false;
 let exitUnlocked = false;
@@ -267,7 +267,7 @@ let tutorialActive = true;
 let tutorialStarted = false;
 let handheldMirrorRaised = false;
 let mirrorCharge = 0;
-let remainingTime = 120;
+let remainingTime = 150;
 let elapsedTime = 0;
 let score = 0;
 let switchSyncTime = null;
@@ -694,7 +694,7 @@ function completeTutorial() {
   mouse.y = player.y;
   handheldMirrorRaised = false;
   mirrorCharge = 0;
-  remainingTime = 120;
+  remainingTime = 150;
   elapsedTime = 0;
   score = 0;
   banishedEnemies.clear();
@@ -820,8 +820,8 @@ function updateEnemies(deltaTime) {
     }
 
     if (enemy.type === "wraith") {
-      enemy.x = enemy.anchorX + Math.sin(elapsedTime * 0.8 + enemy.phase) * 38;
-      enemy.y = enemy.anchorY + Math.cos(elapsedTime * 1.1 + enemy.phase) * 24;
+      enemy.x = enemy.anchorX + Math.sin(elapsedTime * 0.68 + enemy.phase) * 38;
+      enemy.y = enemy.anchorY + Math.cos(elapsedTime * 0.9 + enemy.phase) * 24;
       continue;
     }
 
@@ -881,7 +881,7 @@ function moveEnemy(enemy, directionX, directionY, speed, deltaTime) {
   const directionLength = Math.hypot(directionX, directionY);
   const targetVelocityX = directionLength > 0 ? directionX / directionLength * speed : 0;
   const targetVelocityY = directionLength > 0 ? directionY / directionLength * speed : 0;
-  const response = 1 - Math.exp(-9 * deltaTime);
+  const response = 1 - Math.exp(-8 * deltaTime);
   enemy.velocityX += (targetVelocityX - enemy.velocityX) * response;
   enemy.velocityY += (targetVelocityY - enemy.velocityY) * response;
   enemy.x += enemy.velocityX * deltaTime;
@@ -913,7 +913,7 @@ function patrolEnemy(enemy, deltaTime) {
   const targetY = axis === "y"
     ? Math.max(enemy.patrolMin, Math.min(enemy.patrolMax, enemy.y + enemy.patrolDirection * 20))
     : enemy.anchorY;
-  moveEnemy(enemy, targetX - enemy.x, targetY - enemy.y, 44, deltaTime);
+  moveEnemy(enemy, targetX - enemy.x, targetY - enemy.y, 38, deltaTime);
 }
 
 function collectPickups() {
