@@ -111,6 +111,85 @@ const enemies = [
     velocityY: 0,
     radius: 19,
   },
+  {
+    type: "wraith",
+    label: "WRAITH",
+    x: 300,
+    y: 305,
+    anchorX: 300,
+    anchorY: 305,
+    radius: 18,
+    phase: 1.4,
+  },
+  {
+    type: "wraith",
+    label: "WRAITH",
+    x: 790,
+    y: 300,
+    anchorX: 790,
+    anchorY: 300,
+    radius: 18,
+    phase: 2.2,
+  },
+  {
+    type: "stalker",
+    label: "STALKER",
+    x: 90,
+    y: 490,
+    anchorX: 90,
+    anchorY: 490,
+    patrolAxis: "y",
+    patrolMin: 425,
+    patrolMax: 555,
+    patrolDirection: -1,
+    alertRange: 260,
+    speed: 112,
+    velocityX: 0,
+    velocityY: 0,
+    radius: 17,
+    lastSeenX: 90,
+    lastSeenY: 490,
+    searchTime: 0,
+    memoryDuration: 4.5,
+  },
+  {
+    type: "stalker",
+    label: "STALKER",
+    x: 820,
+    y: 90,
+    anchorX: 820,
+    anchorY: 90,
+    patrolAxis: "x",
+    patrolMin: 760,
+    patrolMax: 885,
+    patrolDirection: -1,
+    alertRange: 340,
+    speed: 116,
+    velocityX: 0,
+    velocityY: 0,
+    radius: 17,
+    lastSeenX: 820,
+    lastSeenY: 90,
+    searchTime: 0,
+    memoryDuration: 4.8,
+  },
+  {
+    type: "hunter",
+    label: "HUNTER",
+    x: 560,
+    y: 100,
+    anchorX: 560,
+    anchorY: 100,
+    patrolAxis: "x",
+    patrolMin: 520,
+    patrolMax: 625,
+    patrolDirection: 1,
+    alertRange: 650,
+    speed: 170,
+    velocityX: 0,
+    velocityY: 0,
+    radius: 19,
+  },
 ];
 const tutorialMirrors = [mirrors[0]];
 const tutorialEnemies = [
@@ -140,6 +219,14 @@ const mirrorChargeShards = [
   { x: 370, y: 320, radius: 12, collected: false },
   { x: 560, y: 455, radius: 12, collected: false },
   { x: 530, y: 335, radius: 12, collected: false },
+  { x: 75, y: 100, radius: 12, collected: false },
+  { x: 330, y: 180, radius: 12, collected: false },
+  { x: 420, y: 450, radius: 12, collected: false },
+  { x: 600, y: 120, radius: 12, collected: false },
+  { x: 700, y: 100, radius: 12, collected: false },
+  { x: 880, y: 300, radius: 12, collected: false },
+  { x: 820, y: 570, radius: 12, collected: false },
+  { x: 250, y: 430, radius: 12, collected: false },
 ];
 const timeBonuses = [
   { x: 300, y: 420, radius: 14, seconds: 15, collected: false },
@@ -164,7 +251,7 @@ const MAX_RAY_REFLECTIONS = 8;
 const MAX_RAY_DISTANCE = Math.hypot(canvas.width, canvas.height) * 2;
 const RAY_EPSILON = 0.01;
 const RAY_PARALLEL_EPSILON = 1e-9;
-const MAX_MIRROR_CHARGE = 4;
+const MAX_MIRROR_CHARGE = 9;
 const MIRROR_BOUNCE_TIME_BONUS = 5;
 const DECOY_TIME_PENALTY = 8;
 const SWITCH_SYNC_WINDOW = 30;
@@ -403,7 +490,9 @@ function update(deltaTime) {
     return;
   }
 
-  exitUnlocked = lever.activated && pressureSwitches.every((pressureSwitch) => pressureSwitch.activated);
+  exitUnlocked = lever.activated &&
+    pressureSwitches.every((pressureSwitch) => pressureSwitch.activated) &&
+    enemies.every((enemy) => banishedEnemies.has(enemy));
   if (exitUnlocked && player.x >= canvas.width - player.radius - 5 && player.y >= 290 && player.y <= 350) {
     hasExited = true;
     score += 500;
@@ -586,7 +675,10 @@ function pullLever() {
     return false;
   }
 
-  if (!pressureSwitches.every((pressureSwitch) => pressureSwitch.activated)) {
+  if (
+    !pressureSwitches.every((pressureSwitch) => pressureSwitch.activated) ||
+    enemies.some((enemy) => !banishedEnemies.has(enemy))
+  ) {
     return false;
   }
 
@@ -1244,6 +1336,7 @@ function drawRay(segments) {
 }
 
 function drawExit() {
+  const remainingEnemies = enemies.filter((enemy) => !banishedEnemies.has(enemy)).length;
   context.fillStyle = exitUnlocked
     ? "rgba(89, 228, 167, 0.28)"
     : "rgba(255, 94, 112, 0.3)";
@@ -1267,7 +1360,14 @@ function drawExit() {
 
   context.fillStyle = exitUnlocked ? "#a8ffda" : "#ffb0b9";
   context.font = "bold 14px system-ui, sans-serif";
-  context.fillText(exitUnlocked ? "EXIT" : "LOCKED", canvas.width - 90, canvas.height / 2 + 5);
+  const exitLabel = tutorialActive
+    ? "TRAINING"
+    : exitUnlocked
+      ? "EXIT"
+      : remainingEnemies > 0
+        ? `BANISH ${remainingEnemies}`
+        : "LOCKED";
+  context.fillText(exitLabel, canvas.width - 108, canvas.height / 2 + 5);
 }
 
 function drawHud(raySegments) {
@@ -1276,6 +1376,7 @@ function drawHud(raySegments) {
   const activeMirrors = getActiveMirrors();
   const mirrorBounces = raySegments.filter((segment) => segment.hitType === "mirror").length;
   const remainingEnemies = activeEnemies.filter((enemy) => !banishedEnemies.has(enemy)).length;
+  const chargeCapacity = tutorialActive ? tutorialEnemies.length : MAX_MIRROR_CHARGE;
   const barX = 112;
   const barY = 54;
   const barWidth = 180;
@@ -1306,11 +1407,11 @@ function drawHud(raySegments) {
   context.fillStyle = "#26303a";
   context.fillRect(barX, barY, barWidth, barHeight);
   context.fillStyle = mirrorCharge > 0 ? "#63d6e8" : "#5d6570";
-  context.fillRect(barX, barY, barWidth * mirrorCharge / MAX_MIRROR_CHARGE, barHeight);
+  context.fillRect(barX, barY, barWidth * mirrorCharge / chargeCapacity, barHeight);
   context.strokeStyle = "#8793a3";
   context.strokeRect(barX, barY, barWidth, barHeight);
   context.fillStyle = "#e5e9f0";
-  context.fillText(`${mirrorCharge}/${MAX_MIRROR_CHARGE}`, barX + barWidth + 10, 65);
+  context.fillText(`${mirrorCharge}/${chargeCapacity}`, barX + barWidth + 10, 65);
   context.fillStyle = "#d9a0f2";
   context.fillText(
     tutorialActive ? "TRAINING" : `DECOY -1 CHARGE/-${DECOY_TIME_PENALTY}s`,
@@ -1477,7 +1578,7 @@ function render() {
   context.fillText(
     tutorialActive
       ? "Tutorial: reflected rays reveal both enemies · Space / click to banish"
-      : "WASD · Mouse · M mirror · Space/click banish · A/B/C within 30s + E exit · decoys waste charge/time; contact drains time",
+      : "FINAL CHALLENGE · banish all 9 · WASD · Mouse · M mirror · Space/click · A/B/C 30s + E exit",
     20,
     canvas.height - 20,
   );
