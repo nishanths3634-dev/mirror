@@ -37,8 +37,8 @@ const glassBarriers = [
   { x: 465, y: 365, width: 20, height: 180 },
 ];
 const mirrors = [
-  { x1: 335, y1: 230, x2: 375, y2: 270 },
-  { x1: 560, y1: 430, x2: 600, y2: 390 },
+  { x1: 335, y1: 230, x2: 375, y2: 270, rotationSpeed: 0.38 },
+  { x1: 560, y1: 430, x2: 600, y2: 390, rotationSpeed: -0.27 },
   { x1: 658, y1: 185, x2: 658, y2: 275, wallMounted: true },
 ];
 const enemies = [
@@ -68,6 +68,31 @@ const enemies = [
     velocityX: 0,
     velocityY: 0,
     radius: 17,
+    lastSeenX: 580,
+    lastSeenY: 230,
+    searchTime: 0,
+    memoryDuration: 2.8,
+  },
+  {
+    type: "stalker",
+    label: "STALKER",
+    x: 590,
+    y: 335,
+    anchorX: 590,
+    anchorY: 335,
+    patrolAxis: "x",
+    patrolMin: 550,
+    patrolMax: 625,
+    patrolDirection: -1,
+    alertRange: 250,
+    speed: 88,
+    velocityX: 0,
+    velocityY: 0,
+    radius: 17,
+    lastSeenX: 590,
+    lastSeenY: 335,
+    searchTime: 0,
+    memoryDuration: 3.2,
   },
   {
     type: "hunter",
@@ -113,6 +138,7 @@ const mirrorChargeShards = [
   { x: 120, y: 320, radius: 12, collected: false },
   { x: 370, y: 320, radius: 12, collected: false },
   { x: 560, y: 455, radius: 12, collected: false },
+  { x: 585, y: 335, radius: 12, collected: false },
 ];
 const timeBonuses = [
   { x: 300, y: 420, radius: 14, seconds: 15, collected: false },
@@ -121,6 +147,10 @@ const timeBonuses = [
 const falseReflections = [
   { x1: 355, y1: 250, x2: 425, y2: 320, phase: 0 },
   { x1: 580, y1: 410, x2: 645, y2: 345, phase: Math.PI },
+];
+const decoys = [
+  { x: 405, y: 335, radius: 15, label: "DECOY" },
+  { x: 625, y: 335, radius: 15, label: "DECOY" },
 ];
 const lever = { x: 835, y: 320, activated: false };
 const exitDoor = { x: canvas.width - 32, y: 265, width: 12, height: 110 };
@@ -135,6 +165,7 @@ const RAY_EPSILON = 0.01;
 const RAY_PARALLEL_EPSILON = 1e-9;
 const MAX_MIRROR_CHARGE = 3;
 const MIRROR_BOUNCE_TIME_BONUS = 5;
+const DECOY_TIME_PENALTY = 8;
 const MAX_GAME_TIME = 180;
 let previousTime = null;
 let hasExited = false;
@@ -230,7 +261,31 @@ function getActiveMirrors() {
     return tutorialMirrors;
   }
 
-  return handheldMirrorRaised ? [...mirrors, getHandheldMirror()] : mirrors;
+  const activeMirrors = mirrors.map((mirror) => {
+    if (!mirror.rotationSpeed) {
+      return mirror;
+    }
+
+    const centerX = (mirror.x1 + mirror.x2) / 2;
+    const centerY = (mirror.y1 + mirror.y2) / 2;
+    const halfLength = Math.hypot(mirror.x2 - mirror.x1, mirror.y2 - mirror.y1) / 2;
+    const angle = Math.atan2(mirror.y2 - mirror.y1, mirror.x2 - mirror.x1) +
+      elapsedTime * mirror.rotationSpeed;
+    const offsetX = Math.cos(angle) * halfLength;
+    const offsetY = Math.sin(angle) * halfLength;
+
+    return {
+      ...mirror,
+      x1: centerX - offsetX,
+      y1: centerY - offsetY,
+      x2: centerX + offsetX,
+      y2: centerY + offsetY,
+    };
+  });
+
+  return handheldMirrorRaised
+    ? [...activeMirrors, getHandheldMirror()]
+    : activeMirrors;
 }
 
 function getHandheldMirror() {
@@ -376,6 +431,27 @@ function updateEnemies(deltaTime) {
       )
       : null;
     const canSeePlayer = nearestObstacle === null || nearestObstacle.distance >= distance;
+
+    if (enemy.type === "stalker") {
+      if (distance <= enemy.alertRange && canSeePlayer) {
+        enemy.lastSeenX = player.x;
+        enemy.lastSeenY = player.y;
+        enemy.searchTime = enemy.memoryDuration;
+      }
+
+      if (enemy.searchTime > 0) {
+        enemy.searchTime = Math.max(0, enemy.searchTime - deltaTime);
+        const targetX = enemy.lastSeenX - enemy.x;
+        const targetY = enemy.lastSeenY - enemy.y;
+        if (Math.hypot(targetX, targetY) > enemy.radius) {
+          moveEnemy(enemy, targetX, targetY, enemy.speed, deltaTime);
+          continue;
+        }
+      }
+
+      patrolEnemy(enemy, deltaTime);
+      continue;
+    }
 
     if (distance <= enemy.alertRange && canSeePlayer) {
       moveEnemy(enemy, player.x - enemy.x, player.y - enemy.y, enemy.speed, deltaTime);
@@ -648,14 +724,22 @@ function traceRay(originX, originY, directionX, directionY) {
 }
 
 function isEntityRevealed(entity, segments) {
-  return segments.some((segment) => {
+  return getEntityRayDistance(entity, segments) !== null;
+}
+
+function getEntityRayDistance(entity, segments) {
+  let distanceAlongRay = 0;
+  let nearestDistance = null;
+
+  for (const segment of segments) {
     if (!segment.reflected) {
-      return false;
+      continue;
     }
 
     const lineX = segment.x2 - segment.x1;
     const lineY = segment.y2 - segment.y1;
-    const lineLengthSquared = lineX * lineX + lineY * lineY;
+    const lineLength = Math.hypot(lineX, lineY);
+    const lineLengthSquared = lineLength * lineLength;
     const projection = lineLengthSquared === 0
       ? 0
       : Math.max(0, Math.min(1, (
@@ -667,8 +751,16 @@ function isEntityRevealed(entity, segments) {
     const distanceX = entity.x - nearestX;
     const distanceY = entity.y - nearestY;
 
-    return distanceX * distanceX + distanceY * distanceY <= entity.radius * entity.radius;
-  });
+    if (distanceX * distanceX + distanceY * distanceY <= entity.radius * entity.radius) {
+      const hitDistance = distanceAlongRay + projection * lineLength;
+      nearestDistance = nearestDistance === null
+        ? hitDistance
+        : Math.min(nearestDistance, hitDistance);
+    }
+    distanceAlongRay += lineLength;
+  }
+
+  return nearestDistance;
 }
 
 function traceAimedRay() {
@@ -698,22 +790,42 @@ function banishReflectedEnemies() {
     remainingTime = Math.min(MAX_GAME_TIME, remainingTime + MIRROR_BOUNCE_TIME_BONUS);
   }
 
+  const contacts = [
+    ...decoys.map((decoy) => ({ entity: decoy, isDecoy: true })),
+    ...getActiveEnemies()
+      .filter((enemy) => !banishedEnemies.has(enemy))
+      .map((enemy) => ({ entity: enemy, isDecoy: false })),
+  ]
+    .map((contact) => ({
+      ...contact,
+      distance: getEntityRayDistance(contact.entity, segments),
+    }))
+    .filter((contact) => contact.distance !== null)
+    .sort((first, second) => first.distance - second.distance);
   let banishedCount = 0;
-  const targets = getActiveEnemies();
 
-  for (const enemy of targets) {
-    if (
-      mirrorCharge > 0 &&
-      !banishedEnemies.has(enemy) &&
-      isEntityRevealed(enemy, segments)
-    ) {
-      banishedEnemies.add(enemy);
-      mirrorCharge -= 1;
+  for (const contact of contacts) {
+    if (mirrorCharge === 0) {
+      break;
+    }
+
+    mirrorCharge -= 1;
+    if (contact.isDecoy) {
+      remainingTime = Math.max(0, remainingTime - DECOY_TIME_PENALTY);
+      score = Math.max(0, score - 25);
+    } else {
+      banishedEnemies.add(contact.entity);
       banishedCount += 1;
       score += 100;
     }
   }
 
+  if (remainingTime <= 0) {
+    hasTimedOut = true;
+    pressedKeys.clear();
+  }
+
+  const targets = getActiveEnemies();
   if (
     tutorialActive &&
     tutorialStarted &&
@@ -770,6 +882,32 @@ function drawEnemy(enemy) {
   context.fillStyle = "#ffffff";
   context.font = "bold 10px system-ui, sans-serif";
   context.fillText(enemy.label, x - enemy.label.length * 3, y - radius - 8);
+  context.restore();
+}
+
+function drawDecoy(decoy) {
+  context.save();
+  context.globalAlpha = 0.8;
+  context.shadowColor = "#dc78ff";
+  context.shadowBlur = 16;
+  context.beginPath();
+  context.arc(decoy.x, decoy.y, decoy.radius, 0, Math.PI * 2);
+  context.strokeStyle = "#e5a2ff";
+  context.lineWidth = 3;
+  context.setLineDash([4, 3]);
+  context.stroke();
+  context.setLineDash([]);
+  context.beginPath();
+  context.moveTo(decoy.x - 6, decoy.y - 6);
+  context.lineTo(decoy.x + 6, decoy.y + 6);
+  context.moveTo(decoy.x + 6, decoy.y - 6);
+  context.lineTo(decoy.x - 6, decoy.y + 6);
+  context.strokeStyle = "#f5d5ff";
+  context.lineWidth = 2;
+  context.stroke();
+  context.fillStyle = "#e5a2ff";
+  context.font = "bold 10px system-ui, sans-serif";
+  context.fillText(decoy.label, decoy.x - 18, decoy.y - decoy.radius - 7);
   context.restore();
 }
 
@@ -1067,6 +1205,8 @@ function drawHud() {
   context.strokeRect(barX, barY, barWidth, barHeight);
   context.fillStyle = "#e5e9f0";
   context.fillText(`${mirrorCharge}/${MAX_MIRROR_CHARGE}`, barX + barWidth + 10, 65);
+  context.fillStyle = "#d9a0f2";
+  context.fillText(`DECOYS COST 1 CHARGE + ${DECOY_TIME_PENALTY}s`, 390, 65);
 }
 
 function drawTutorialIntro() {
@@ -1149,6 +1289,11 @@ function render() {
   for (const enemy of getActiveEnemies()) {
     if (!banishedEnemies.has(enemy) && isEntityRevealed(enemy, raySegments)) {
       drawEnemy(enemy);
+    }
+  }
+  for (const decoy of decoys) {
+    if (isEntityRevealed(decoy, raySegments)) {
+      drawDecoy(decoy);
     }
   }
 
