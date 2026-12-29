@@ -835,6 +835,28 @@ function drawMirror(mirror) {
   context.restore();
 }
 
+function drawHandheldMirror() {
+  const mirror = getHandheldMirror();
+  const centerX = (mirror.x1 + mirror.x2) / 2;
+  const centerY = (mirror.y1 + mirror.y2) / 2;
+  const aimX = centerX - player.x;
+  const aimY = centerY - player.y;
+  const distance = Math.hypot(aimX, aimY);
+  const handleStartX = player.x + aimX / distance * player.radius;
+  const handleStartY = player.y + aimY / distance * player.radius;
+
+  context.save();
+  context.globalAlpha = handheldMirrorRaised ? 1 : 0.48;
+  context.beginPath();
+  context.moveTo(handleStartX, handleStartY);
+  context.lineTo(centerX, centerY);
+  context.strokeStyle = handheldMirrorRaised ? "#e8bd67" : "#6f7784";
+  context.lineWidth = 5;
+  context.stroke();
+  drawMirror(mirror);
+  context.restore();
+}
+
 function drawPressureSwitch(pressureSwitch) {
   context.beginPath();
   context.arc(pressureSwitch.x, pressureSwitch.y, pressureSwitch.radius, 0, Math.PI * 2);
@@ -1026,6 +1048,11 @@ function drawHud() {
   context.fillText(`ENEMIES ${remainingEnemies}/${activeEnemies.length}`, 155, 36);
   context.fillText(`MIRRORS ${activeMirrors.length}`, 330, 36);
   context.fillText(`SWITCHES ${activatedSwitches}/${pressureSwitches.length}`, 455, 36);
+  context.fillText(
+    tutorialActive ? "STATIC" : `HAND (M) ${handheldMirrorRaised ? "UP" : "DOWN"}`,
+    650,
+    36,
+  );
   context.fillStyle = remainingTime <= 20 ? "#ff8593" : "#a8ffda";
   context.fillText(`TIME ${Math.ceil(remainingTime)}s`, 820, 36);
 
@@ -1101,7 +1128,9 @@ function render() {
   }
   drawLever();
   for (const mirror of getActiveMirrors()) {
-    drawMirror(mirror);
+    if (!mirror.handheld) {
+      drawMirror(mirror);
+    }
   }
   drawExit();
   drawFalseReflections();
@@ -1141,6 +1170,10 @@ function render() {
   context.fillStyle = "#e9fffb";
   context.fill();
 
+  if (!tutorialActive) {
+    drawHandheldMirror();
+  }
+
   context.beginPath();
   context.arc(mouse.x, mouse.y, 9, 0, Math.PI * 2);
   context.strokeStyle = "#f4c95d";
@@ -1160,7 +1193,7 @@ function render() {
   context.fillText(
     tutorialActive
       ? "Tutorial: reflected rays reveal both enemies · Space / click to banish"
-      : "WASD move  ·  Mouse aim  ·  Space / click banish  ·  Step on A/B, use E at lever",
+      : "WASD move  ·  Mouse aim  ·  M raises hand mirror  ·  Space / click banish  ·  A/B + E unlock exit",
     20,
     canvas.height - 20,
   );
