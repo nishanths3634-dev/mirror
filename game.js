@@ -63,15 +63,15 @@ const enemies = [
     patrolMin: 535,
     patrolMax: 625,
     patrolDirection: 1,
-    alertRange: 190,
-    speed: 76,
+    alertRange: 220,
+    speed: 94,
     velocityX: 0,
     velocityY: 0,
     radius: 17,
     lastSeenX: 580,
     lastSeenY: 230,
     searchTime: 0,
-    memoryDuration: 2.8,
+    memoryDuration: 3.8,
   },
   {
     type: "stalker",
@@ -84,15 +84,15 @@ const enemies = [
     patrolMin: 550,
     patrolMax: 625,
     patrolDirection: -1,
-    alertRange: 250,
-    speed: 88,
+    alertRange: 290,
+    speed: 106,
     velocityX: 0,
     velocityY: 0,
     radius: 17,
     lastSeenX: 590,
     lastSeenY: 335,
     searchTime: 0,
-    memoryDuration: 3.2,
+    memoryDuration: 4,
   },
   {
     type: "hunter",
@@ -105,8 +105,8 @@ const enemies = [
     patrolMin: 420,
     patrolMax: 575,
     patrolDirection: 1,
-    alertRange: 540,
-    speed: 128,
+    alertRange: 600,
+    speed: 155,
     velocityX: 0,
     velocityY: 0,
     radius: 19,
@@ -133,6 +133,7 @@ const banishedEnemies = new Set();
 const pressureSwitches = [
   { x: 120, y: 205, radius: 22, label: "A", activated: false },
   { x: 560, y: 455, radius: 22, label: "B", activated: false },
+  { x: 835, y: 210, radius: 22, label: "C", activated: false },
 ];
 const mirrorChargeShards = [
   { x: 120, y: 320, radius: 12, collected: false },
@@ -166,6 +167,9 @@ const RAY_PARALLEL_EPSILON = 1e-9;
 const MAX_MIRROR_CHARGE = 4;
 const MIRROR_BOUNCE_TIME_BONUS = 5;
 const DECOY_TIME_PENALTY = 8;
+const SWITCH_SYNC_WINDOW = 30;
+const SWITCH_COMPLETION_TIME_BONUS = 10;
+const ENEMY_CONTACT_TIME_DRAIN = 8;
 const MAX_GAME_TIME = 180;
 let previousTime = null;
 let hasExited = false;
@@ -178,6 +182,9 @@ let mirrorCharge = 0;
 let remainingTime = 120;
 let elapsedTime = 0;
 let score = 0;
+let switchSyncTime = null;
+let switchPuzzleRewarded = false;
+let playerThreatened = false;
 
 window.addEventListener("keydown", (event) => {
   if (event.code === "Enter" && tutorialActive && !tutorialStarted) {
@@ -387,13 +394,7 @@ function update(deltaTime) {
     return;
   }
 
-  for (const pressureSwitch of pressureSwitches) {
-    const distance = Math.hypot(player.x - pressureSwitch.x, player.y - pressureSwitch.y);
-    if (distance <= player.radius + pressureSwitch.radius) {
-      pressureSwitch.activated = true;
-    }
-  }
-
+  updatePressureSwitches(deltaTime);
   collectPickups();
   updateEnemies(deltaTime);
   if (remainingTime <= 0) {
@@ -409,11 +410,49 @@ function update(deltaTime) {
   }
 }
 
+function updatePressureSwitches(deltaTime) {
+  for (const pressureSwitch of pressureSwitches) {
+    const distance = Math.hypot(player.x - pressureSwitch.x, player.y - pressureSwitch.y);
+    if (distance <= player.radius + pressureSwitch.radius) {
+      pressureSwitch.activated = true;
+    }
+  }
+
+  const activatedCount = pressureSwitches.filter((pressureSwitch) => pressureSwitch.activated).length;
+  if (activatedCount === pressureSwitches.length) {
+    switchSyncTime = null;
+    if (!switchPuzzleRewarded) {
+      remainingTime = Math.min(MAX_GAME_TIME, remainingTime + SWITCH_COMPLETION_TIME_BONUS);
+      switchPuzzleRewarded = true;
+    }
+    return;
+  }
+
+  if (activatedCount === 0) {
+    switchSyncTime = null;
+    return;
+  }
+
+  if (switchSyncTime === null) {
+    switchSyncTime = SWITCH_SYNC_WINDOW;
+    return;
+  }
+
+  switchSyncTime = Math.max(0, switchSyncTime - deltaTime);
+  if (switchSyncTime === 0) {
+    for (const pressureSwitch of pressureSwitches) {
+      pressureSwitch.activated = false;
+    }
+    switchSyncTime = null;
+  }
+}
+
 function updateEnemies(deltaTime) {
   if (tutorialActive) {
     return;
   }
 
+  playerThreatened = false;
   for (const enemy of enemies) {
     if (banishedEnemies.has(enemy)) {
       continue;
@@ -463,13 +502,21 @@ function updateEnemies(deltaTime) {
       patrolEnemy(enemy, deltaTime);
     }
   }
+
+  playerThreatened = enemies.some((enemy) =>
+    !banishedEnemies.has(enemy) &&
+    Math.hypot(player.x - enemy.x, player.y - enemy.y) <= player.radius + enemy.radius
+  );
+  if (playerThreatened) {
+    remainingTime = Math.max(0, remainingTime - ENEMY_CONTACT_TIME_DRAIN * deltaTime);
+  }
 }
 
 function moveEnemy(enemy, directionX, directionY, speed, deltaTime) {
   const directionLength = Math.hypot(directionX, directionY);
   const targetVelocityX = directionLength > 0 ? directionX / directionLength * speed : 0;
   const targetVelocityY = directionLength > 0 ? directionY / directionLength * speed : 0;
-  const response = 1 - Math.exp(-7 * deltaTime);
+  const response = 1 - Math.exp(-9 * deltaTime);
   enemy.velocityX += (targetVelocityX - enemy.velocityX) * response;
   enemy.velocityY += (targetVelocityY - enemy.velocityY) * response;
   enemy.x += enemy.velocityX * deltaTime;
@@ -501,7 +548,7 @@ function patrolEnemy(enemy, deltaTime) {
   const targetY = axis === "y"
     ? Math.max(enemy.patrolMin, Math.min(enemy.patrolMax, enemy.y + enemy.patrolDirection * 20))
     : enemy.anchorY;
-  moveEnemy(enemy, targetX - enemy.x, targetY - enemy.y, 36, deltaTime);
+  moveEnemy(enemy, targetX - enemy.x, targetY - enemy.y, 44, deltaTime);
 }
 
 function collectPickups() {
@@ -790,6 +837,7 @@ function banishReflectedEnemies() {
   }
 
   const { segments } = traceAimedRay();
+  const mirrorBounceCount = segments.filter((segment) => segment.hitType === "mirror").length;
   if (segments.some((segment) => segment.reflected)) {
     remainingTime = Math.min(MAX_GAME_TIME, remainingTime + MIRROR_BOUNCE_TIME_BONUS);
   }
@@ -822,6 +870,10 @@ function banishReflectedEnemies() {
       banishedCount += 1;
       score += 100;
     }
+  }
+
+  if (banishedCount > 0 && mirrorBounceCount >= 2) {
+    score += 50;
   }
 
   if (remainingTime <= 0) {
@@ -923,6 +975,55 @@ function drawFloor() {
       context.fillRect(x, y, tileSize, tileSize);
     }
   }
+}
+
+function drawFog() {
+  context.save();
+
+  const veil = context.createRadialGradient(
+    player.x,
+    player.y,
+    70,
+    player.x,
+    player.y,
+    Math.max(canvas.width, canvas.height),
+  );
+  veil.addColorStop(0, "rgba(9, 13, 24, 0.04)");
+  veil.addColorStop(0.45, "rgba(9, 13, 24, 0.2)");
+  veil.addColorStop(1, "rgba(9, 13, 24, 0.67)");
+  context.fillStyle = veil;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+
+  const fogBanks = [
+    {
+      x: canvas.width * (0.48 + Math.sin(elapsedTime * 0.13) * 0.12),
+      y: canvas.height * (0.38 + Math.cos(elapsedTime * 0.1) * 0.1),
+      radius: 270,
+    },
+    {
+      x: canvas.width * (0.72 + Math.cos(elapsedTime * 0.09) * 0.1),
+      y: canvas.height * (0.7 + Math.sin(elapsedTime * 0.12) * 0.08),
+      radius: 230,
+    },
+  ];
+
+  for (const bank of fogBanks) {
+    const gradient = context.createRadialGradient(
+      bank.x,
+      bank.y,
+      8,
+      bank.x,
+      bank.y,
+      bank.radius,
+    );
+    gradient.addColorStop(0, "rgba(150, 183, 201, 0.01)");
+    gradient.addColorStop(0.55, "rgba(150, 183, 201, 0.12)");
+    gradient.addColorStop(1, "rgba(150, 183, 201, 0)");
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  context.restore();
 }
 
 function drawWall(wall) {
@@ -1169,10 +1270,11 @@ function drawExit() {
   context.fillText(exitUnlocked ? "EXIT" : "LOCKED", canvas.width - 90, canvas.height / 2 + 5);
 }
 
-function drawHud() {
+function drawHud(raySegments) {
   const activatedSwitches = pressureSwitches.filter((pressureSwitch) => pressureSwitch.activated).length;
   const activeEnemies = getActiveEnemies();
   const activeMirrors = getActiveMirrors();
+  const mirrorBounces = raySegments.filter((segment) => segment.hitType === "mirror").length;
   const remainingEnemies = activeEnemies.filter((enemy) => !banishedEnemies.has(enemy)).length;
   const barX = 112;
   const barY = 54;
@@ -1195,7 +1297,7 @@ function drawHud() {
     650,
     36,
   );
-  context.fillStyle = remainingTime <= 20 ? "#ff8593" : "#a8ffda";
+  context.fillStyle = remainingTime <= 20 || playerThreatened ? "#ff8593" : "#a8ffda";
   context.fillText(`TIME ${Math.ceil(remainingTime)}s`, 820, 36);
 
   context.fillStyle = "#c3c8d1";
@@ -1210,7 +1312,21 @@ function drawHud() {
   context.fillStyle = "#e5e9f0";
   context.fillText(`${mirrorCharge}/${MAX_MIRROR_CHARGE}`, barX + barWidth + 10, 65);
   context.fillStyle = "#d9a0f2";
-  context.fillText(`DECOYS COST 1 CHARGE, -${DECOY_TIME_PENALTY}s`, 390, 65);
+  context.fillText(`DECOY -1 CHARGE/-${DECOY_TIME_PENALTY}s`, 390, 65);
+  context.fillStyle = switchSyncTime === null ? "#c3c8d1" : "#f4c95d";
+  context.fillText(
+    activatedSwitches === pressureSwitches.length
+      ? "SYNC OK"
+      : switchSyncTime === null
+        ? "SYNC --"
+        : `SYNC ${Math.ceil(switchSyncTime)}s`,
+    565,
+    65,
+  );
+  context.fillStyle = mirrorBounces >= 2 ? "#a8ffda" : "#c3c8d1";
+  context.fillText(`CHAIN ${mirrorBounces}`, 650, 65);
+  context.fillStyle = "#ff9caa";
+  context.fillText(`TOUCH -${ENEMY_CONTACT_TIME_DRAIN}s/s`, 740, 65);
 }
 
 function drawTutorialIntro() {
@@ -1259,7 +1375,6 @@ function render() {
   drawFloor();
 
   const { directionX, directionY, segments: raySegments } = traceAimedRay();
-  drawRay(raySegments);
 
   for (const wall of walls) {
     drawWall(wall);
@@ -1290,6 +1405,11 @@ function render() {
     }
   }
 
+  if (!tutorialActive) {
+    drawFog();
+  }
+  drawRay(raySegments);
+
   for (const enemy of getActiveEnemies()) {
     if (!banishedEnemies.has(enemy) && isEntityRevealed(enemy, raySegments)) {
       drawEnemy(enemy);
@@ -1314,6 +1434,13 @@ function render() {
   context.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
   context.fillStyle = "#63d6c5";
   context.fill();
+  if (playerThreatened) {
+    context.beginPath();
+    context.arc(player.x, player.y, player.radius + 6, 0, Math.PI * 2);
+    context.strokeStyle = "#ff7484";
+    context.lineWidth = 3;
+    context.stroke();
+  }
   context.beginPath();
   context.arc(player.x, player.y, 7, 0, Math.PI * 2);
   context.fillStyle = "#e9fffb";
@@ -1335,14 +1462,14 @@ function render() {
   context.lineTo(mouse.x, mouse.y + 13);
   context.stroke();
 
-  drawHud();
+  drawHud(raySegments);
 
   context.fillStyle = "#a7a7b7";
   context.font = "14px system-ui, sans-serif";
   context.fillText(
     tutorialActive
       ? "Tutorial: reflected rays reveal both enemies · Space / click to banish"
-      : "WASD move  ·  Mouse aim  ·  M raises hand mirror  ·  Space / click banish  ·  A/B + E unlock exit",
+      : "WASD · Mouse · M mirror · Space/click banish · A/B/C within 30s + E exit · decoys waste charge/time; contact drains time",
     20,
     canvas.height - 20,
   );
