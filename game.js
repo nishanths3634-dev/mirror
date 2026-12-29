@@ -20,6 +20,8 @@ const mouse = {
   x: player.x + 120,
   y: player.y,
 };
+let lastPointerClientX = null;
+let lastPointerClientY = null;
 const walls = [
   { x: 0, y: 0, width: canvas.width, height: 20 },
   { x: 0, y: canvas.height - 20, width: canvas.width, height: 20 },
@@ -192,6 +194,7 @@ const enemies = [
     radius: 19,
   },
 ];
+const initialEnemyStates = enemies.map((enemy) => ({ ...enemy }));
 const tutorialMirrors = [mirrors[0]];
 const tutorialEnemies = [
   {
@@ -478,6 +481,9 @@ function playGameSound(sound) {
     case "exit":
       playGameTone(360, 72, 0.42, "sine", 0.1);
       break;
+    case "restart":
+      playGameTone(110, 220, 0.24, "triangle", 0.045);
+      break;
     default:
       break;
   }
@@ -533,6 +539,14 @@ window.addEventListener("keydown", (event) => {
     activateGameAudio();
   }
 
+  if (event.code === "KeyR") {
+    event.preventDefault();
+    if (!event.repeat) {
+      restartChallenge();
+    }
+    return;
+  }
+
   if (event.code === "Enter" && tutorialActive && !tutorialStarted) {
     event.preventDefault();
     startTutorial();
@@ -581,16 +595,36 @@ window.addEventListener("blur", () => {
 
 function updateMouseFromPointer(event) {
   const bounds = canvas.getBoundingClientRect();
-  if (bounds.width === 0 || bounds.height === 0) {
+  const borderLeft = canvas.clientLeft || 0;
+  const borderTop = canvas.clientTop || 0;
+  const contentWidth = canvas.clientWidth || bounds.width - borderLeft * 2;
+  const contentHeight = canvas.clientHeight || bounds.height - borderTop * 2;
+  if (contentWidth <= 0 || contentHeight <= 0) {
     return false;
   }
 
-  mouse.x = ((event.clientX - bounds.left) / bounds.width) * canvas.width;
-  mouse.y = ((event.clientY - bounds.top) / bounds.height) * canvas.height;
+  lastPointerClientX = event.clientX;
+  lastPointerClientY = event.clientY;
+  mouse.x = Math.max(
+    0,
+    Math.min(canvas.width, (event.clientX - bounds.left - borderLeft) / contentWidth * canvas.width),
+  );
+  mouse.y = Math.max(
+    0,
+    Math.min(canvas.height, (event.clientY - bounds.top - borderTop) / contentHeight * canvas.height),
+  );
   return true;
 }
 
 canvas.addEventListener("pointermove", updateMouseFromPointer);
+window.addEventListener("resize", () => {
+  if (lastPointerClientX !== null && lastPointerClientY !== null) {
+    updateMouseFromPointer({
+      clientX: lastPointerClientX,
+      clientY: lastPointerClientY,
+    });
+  }
+});
 
 canvas.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) {
@@ -598,6 +632,11 @@ canvas.addEventListener("pointerdown", (event) => {
   }
 
   activateGameAudio();
+  if (hasExited || hasTimedOut) {
+    restartChallenge();
+    return;
+  }
+
   if (tutorialActive && !tutorialStarted) {
     startTutorial();
     return;
@@ -700,6 +739,50 @@ function completeTutorial() {
   banishedEnemies.clear();
 }
 
+function restartChallenge() {
+  hasExited = false;
+  exitUnlocked = false;
+  hasTimedOut = false;
+  tutorialActive = false;
+  tutorialStarted = false;
+  handheldMirrorRaised = false;
+  mirrorCharge = 0;
+  remainingTime = 150;
+  elapsedTime = 0;
+  score = 0;
+  switchSyncTime = null;
+  switchPuzzleRewarded = false;
+  playerThreatened = false;
+  screenShakeClock = 0;
+  screenShakeDuration = 0;
+  screenShakeIntensity = 0;
+  nextHeartbeatTime = 0;
+  previousTime = null;
+  pressedKeys.clear();
+
+  player.x = 92;
+  player.y = canvas.height / 2;
+  player.velocityX = 0;
+  player.velocityY = 0;
+  mouse.x = player.x + 120;
+  mouse.y = player.y;
+
+  enemies.forEach((enemy, index) => Object.assign(enemy, initialEnemyStates[index]));
+  for (const pressureSwitch of pressureSwitches) {
+    pressureSwitch.activated = false;
+  }
+  for (const shard of mirrorChargeShards) {
+    shard.collected = false;
+  }
+  for (const bonus of timeBonuses) {
+    bonus.collected = false;
+  }
+  lever.activated = false;
+  banishedEnemies.clear();
+  syncMirrorHum();
+  playGameSound("restart");
+}
+
 function update(deltaTime) {
   updateScreenShake(deltaTime);
   updateGameAudio();
@@ -738,8 +821,17 @@ function update(deltaTime) {
     }
   }
 
-  player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
-  player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y));
+  const canCrossExit = exitUnlocked &&
+    player.y >= exitDoor.y + player.radius &&
+    player.y <= exitDoor.y + exitDoor.height - player.radius;
+  const maxX = canCrossExit
+    ? canvas.width - player.radius
+    : canvas.width - walls[3].width - player.radius;
+  player.x = Math.max(walls[2].width + player.radius, Math.min(maxX, player.x));
+  player.y = Math.max(
+    walls[0].height + player.radius,
+    Math.min(canvas.height - walls[1].height - player.radius, player.y),
+  );
 
   if (tutorialActive) {
     return;
@@ -1140,6 +1232,9 @@ function traceRay(originX, originY, directionX, directionY) {
     originX = hitX + directionX * RAY_EPSILON;
     originY = hitY + directionY * RAY_EPSILON;
     remainingDistance -= RAY_EPSILON;
+    if (remainingDistance <= RAY_EPSILON) {
+      break;
+    }
     reflections += 1;
   }
 
@@ -1933,6 +2028,8 @@ function render() {
     context.font = "bold 36px system-ui, sans-serif";
     context.textAlign = "center";
     context.fillText("EXIT REACHED", canvas.width / 2, canvas.height / 2);
+    context.font = "16px system-ui, sans-serif";
+    context.fillText("Press R or click to restart", canvas.width / 2, canvas.height / 2 + 38);
     context.textAlign = "start";
   } else if (hasTimedOut) {
     context.fillStyle = "rgba(12, 17, 24, 0.82)";
@@ -1941,6 +2038,8 @@ function render() {
     context.font = "bold 36px system-ui, sans-serif";
     context.textAlign = "center";
     context.fillText("TIME EXPIRED", canvas.width / 2, canvas.height / 2);
+    context.font = "16px system-ui, sans-serif";
+    context.fillText("Press R or click to retry", canvas.width / 2, canvas.height / 2 + 38);
     context.textAlign = "start";
   }
 }

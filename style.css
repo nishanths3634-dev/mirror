@@ -11,12 +11,13 @@ body {
 body {
   display: grid;
   place-items: center;
+  min-height: 100vh;
   padding: 24px;
   background: #101018;
 }
 
 main {
-  width: min(100%, 960px);
+  width: min(100%, 960px, calc(150vh - 72px));
 }
 
 #game-canvas {
