@@ -448,11 +448,11 @@ function updatePressureSwitches(deltaTime) {
 }
 
 function updateEnemies(deltaTime) {
+  playerThreatened = false;
   if (tutorialActive) {
     return;
   }
 
-  playerThreatened = false;
   for (const enemy of enemies) {
     if (banishedEnemies.has(enemy)) {
       continue;
@@ -1312,7 +1312,11 @@ function drawHud(raySegments) {
   context.fillStyle = "#e5e9f0";
   context.fillText(`${mirrorCharge}/${MAX_MIRROR_CHARGE}`, barX + barWidth + 10, 65);
   context.fillStyle = "#d9a0f2";
-  context.fillText(`DECOY -1 CHARGE/-${DECOY_TIME_PENALTY}s`, 390, 65);
+  context.fillText(
+    tutorialActive ? "TRAINING" : `DECOY -1 CHARGE/-${DECOY_TIME_PENALTY}s`,
+    390,
+    65,
+  );
   context.fillStyle = switchSyncTime === null ? "#c3c8d1" : "#f4c95d";
   context.fillText(
     activatedSwitches === pressureSwitches.length
@@ -1326,7 +1330,11 @@ function drawHud(raySegments) {
   context.fillStyle = mirrorBounces >= 2 ? "#a8ffda" : "#c3c8d1";
   context.fillText(`CHAIN ${mirrorBounces}`, 650, 65);
   context.fillStyle = "#ff9caa";
-  context.fillText(`TOUCH -${ENEMY_CONTACT_TIME_DRAIN}s/s`, 740, 65);
+  context.fillText(
+    tutorialActive ? "SAFE TUTORIAL" : `TOUCH -${ENEMY_CONTACT_TIME_DRAIN}s/s`,
+    740,
+    65,
+  );
 }
 
 function drawTutorialIntro() {
