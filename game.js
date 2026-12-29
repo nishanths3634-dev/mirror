@@ -607,6 +607,79 @@ function drawLever() {
   context.fillText("LEVER (E)", lever.x - 30, lever.y + 34);
 }
 
+function drawMirrorChargeShard(shard) {
+  context.save();
+  context.translate(shard.x, shard.y);
+  context.rotate(Math.sin(elapsedTime * 2 + shard.x) * 0.12);
+  context.shadowColor = "#80f3ff";
+  context.shadowBlur = 14;
+  context.beginPath();
+  context.moveTo(0, -shard.radius);
+  context.lineTo(shard.radius * 0.75, 0);
+  context.lineTo(0, shard.radius);
+  context.lineTo(-shard.radius * 0.75, 0);
+  context.closePath();
+  context.fillStyle = "#63d6e8";
+  context.fill();
+  context.strokeStyle = "#d7fcff";
+  context.lineWidth = 2;
+  context.stroke();
+  context.restore();
+}
+
+function drawTimeBonus(bonus) {
+  context.save();
+  context.shadowColor = "#75ffc3";
+  context.shadowBlur = 12;
+  context.beginPath();
+  context.arc(bonus.x, bonus.y, bonus.radius, 0, Math.PI * 2);
+  context.fillStyle = "#17624f";
+  context.fill();
+  context.strokeStyle = "#8effd0";
+  context.lineWidth = 2;
+  context.stroke();
+  context.beginPath();
+  context.moveTo(bonus.x, bonus.y - 7);
+  context.lineTo(bonus.x, bonus.y);
+  context.lineTo(bonus.x + 6, bonus.y + 3);
+  context.strokeStyle = "#e2fff3";
+  context.lineWidth = 2;
+  context.stroke();
+  context.fillStyle = "#b8ffe1";
+  context.font = "bold 11px system-ui, sans-serif";
+  context.fillText(`+${bonus.seconds}s`, bonus.x + 18, bonus.y + 4);
+  context.restore();
+}
+
+function drawFalseReflections() {
+  context.save();
+  context.lineCap = "round";
+  context.lineWidth = 2;
+  context.strokeStyle = "#dc78ff";
+  context.shadowColor = "#d66dff";
+  context.shadowBlur = 10;
+
+  for (const reflection of falseReflections) {
+    const pulse = (Math.sin(elapsedTime * 3 + reflection.phase) + 1) / 2;
+    if (pulse < 0.3) {
+      continue;
+    }
+
+    context.globalAlpha = 0.2 + pulse * 0.45;
+    const deltaX = reflection.x2 - reflection.x1;
+    const deltaY = reflection.y2 - reflection.y1;
+    for (let start = 0; start < 1; start += 0.24) {
+      const end = Math.min(start + 0.1, 1);
+      context.beginPath();
+      context.moveTo(reflection.x1 + deltaX * start, reflection.y1 + deltaY * start);
+      context.lineTo(reflection.x1 + deltaX * end, reflection.y1 + deltaY * end);
+      context.stroke();
+    }
+  }
+
+  context.restore();
+}
+
 function drawRay(segments) {
   context.save();
   context.lineCap = "round";
@@ -673,6 +746,18 @@ function render() {
     drawMirror(mirror);
   }
   drawExit();
+  drawFalseReflections();
+
+  for (const shard of mirrorChargeShards) {
+    if (!shard.collected) {
+      drawMirrorChargeShard(shard);
+    }
+  }
+  for (const bonus of timeBonuses) {
+    if (!bonus.collected) {
+      drawTimeBonus(bonus);
+    }
+  }
 
   for (const phantom of phantoms) {
     if (!banishedPhantoms.has(phantom) && isPhantomRevealed(phantom, raySegments)) {
@@ -713,13 +798,21 @@ function render() {
   context.fillStyle = "#a7a7b7";
   context.font = "14px system-ui, sans-serif";
   context.fillText(
-    "WASD move  ·  Mouse aim  ·  Space / click banish  ·  Step on A/B, then pull lever (E)",
+    "WASD move  ·  Mouse aim  ·  Space / click banish  ·  Collect shards, step on A/B, pull lever (E)",
     20,
     canvas.height - 20,
   );
-  context.fillText(`${banishedPhantoms.size}/${phantoms.length} banished`, canvas.width - 140, 24);
   const activatedSwitches = pressureSwitches.filter((pressureSwitch) => pressureSwitch.activated).length;
-  context.fillText(`Switches ${activatedSwitches}/${pressureSwitches.length}`, canvas.width - 160, 46);
+  context.fillText(
+    `Charge ${mirrorCharge}/${MAX_MIRROR_CHARGE}  ·  ${Math.ceil(remainingTime)}s`,
+    canvas.width - 180,
+    24,
+  );
+  context.fillText(
+    `Banished ${banishedPhantoms.size}/${phantoms.length}  ·  Switches ${activatedSwitches}/${pressureSwitches.length}`,
+    canvas.width - 295,
+    46,
+  );
 
   if (hasExited) {
     context.fillStyle = "rgba(12, 17, 24, 0.78)";
@@ -728,6 +821,14 @@ function render() {
     context.font = "bold 36px system-ui, sans-serif";
     context.textAlign = "center";
     context.fillText("EXIT REACHED", canvas.width / 2, canvas.height / 2);
+    context.textAlign = "start";
+  } else if (hasTimedOut) {
+    context.fillStyle = "rgba(12, 17, 24, 0.82)";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "#ffb0b9";
+    context.font = "bold 36px system-ui, sans-serif";
+    context.textAlign = "center";
+    context.fillText("TIME EXPIRED", canvas.width / 2, canvas.height / 2);
     context.textAlign = "start";
   }
 }
