@@ -36,7 +36,19 @@ const glassBarriers = [
   { x: 465, y: 95, width: 20, height: 205 },
   { x: 465, y: 340, width: 20, height: 205 },
 ];
+const mirrors = [
+  { x1: 335, y1: 230, x2: 375, y2: 270 },
+  { x1: 560, y1: 430, x2: 600, y2: 390 },
+];
 const colliders = [...walls, ...glassBarriers];
+const rayObstacles = [
+  ...walls.map((rectangle) => ({ rectangle, type: "wall" })),
+  ...glassBarriers.map((rectangle) => ({ rectangle, type: "glass" })),
+];
+const MAX_RAY_REFLECTIONS = 8;
+const MAX_RAY_DISTANCE = Math.hypot(canvas.width, canvas.height) * 2;
+const RAY_EPSILON = 0.01;
+const RAY_PARALLEL_EPSILON = 1e-9;
 let previousTime = null;
 let hasExited = false;
 
@@ -147,6 +159,139 @@ function stopVelocityInto(normalX, normalY) {
   }
 }
 
+function rayRectangleDistance(originX, originY, directionX, directionY, rectangle) {
+  let near = 0;
+  let far = Infinity;
+  const axes = [
+    [originX, directionX, rectangle.x, rectangle.x + rectangle.width],
+    [originY, directionY, rectangle.y, rectangle.y + rectangle.height],
+  ];
+
+  for (const [origin, direction, minimum, maximum] of axes) {
+    if (Math.abs(direction) < RAY_PARALLEL_EPSILON) {
+      if (origin < minimum || origin > maximum) {
+        return null;
+      }
+      continue;
+    }
+
+    const first = (minimum - origin) / direction;
+    const second = (maximum - origin) / direction;
+    near = Math.max(near, Math.min(first, second));
+    far = Math.min(far, Math.max(first, second));
+
+    if (far < near) {
+      return null;
+    }
+  }
+
+  return far < RAY_EPSILON ? null : near;
+}
+
+function findNearestObstacleHit(originX, originY, directionX, directionY) {
+  let nearestHit = null;
+
+  for (const { rectangle, type } of rayObstacles) {
+    const distance = rayRectangleDistance(originX, originY, directionX, directionY, rectangle);
+    if (distance !== null && (nearestHit === null || distance < nearestHit.distance)) {
+      nearestHit = { distance, type };
+    }
+  }
+
+  return nearestHit;
+}
+
+function findNearestMirrorHit(originX, originY, directionX, directionY) {
+  let nearestHit = null;
+
+  for (const mirror of mirrors) {
+    const segmentX = mirror.x2 - mirror.x1;
+    const segmentY = mirror.y2 - mirror.y1;
+    const offsetX = mirror.x1 - originX;
+    const offsetY = mirror.y1 - originY;
+    const denominator = directionX * segmentY - directionY * segmentX;
+
+    if (Math.abs(denominator) < RAY_PARALLEL_EPSILON) {
+      continue;
+    }
+
+    const distance = (offsetX * segmentY - offsetY * segmentX) / denominator;
+    const segmentPosition = (offsetX * directionY - offsetY * directionX) / denominator;
+    if (
+      distance > RAY_EPSILON &&
+      segmentPosition >= -RAY_PARALLEL_EPSILON &&
+      segmentPosition <= 1 + RAY_PARALLEL_EPSILON &&
+      (nearestHit === null || distance < nearestHit.distance)
+    ) {
+      nearestHit = {
+        distance,
+        x: originX + directionX * distance,
+        y: originY + directionY * distance,
+        mirror,
+      };
+    }
+  }
+
+  return nearestHit;
+}
+
+function traceRay(originX, originY, directionX, directionY) {
+  const segments = [];
+  let remainingDistance = MAX_RAY_DISTANCE;
+  let reflections = 0;
+
+  for (let bounce = 0; bounce <= MAX_RAY_REFLECTIONS; bounce += 1) {
+    const obstacleHit = findNearestObstacleHit(originX, originY, directionX, directionY);
+    const mirrorHit = findNearestMirrorHit(originX, originY, directionX, directionY);
+    const hitMirror = mirrorHit !== null &&
+      (obstacleHit === null || mirrorHit.distance < obstacleHit.distance);
+    const hit = hitMirror ? mirrorHit : obstacleHit;
+
+    if (hit === null || hit.distance >= remainingDistance) {
+      segments.push({
+        x1: originX,
+        y1: originY,
+        x2: originX + directionX * remainingDistance,
+        y2: originY + directionY * remainingDistance,
+        hitType: "range",
+        reflected: reflections > 0,
+      });
+      break;
+    }
+
+    const hitX = originX + directionX * hit.distance;
+    const hitY = originY + directionY * hit.distance;
+    segments.push({
+      x1: originX,
+      y1: originY,
+      x2: hitX,
+      y2: hitY,
+      hitType: hitMirror ? "mirror" : hit.type,
+      reflected: reflections > 0,
+    });
+    remainingDistance -= hit.distance;
+
+    if (!hitMirror || reflections === MAX_RAY_REFLECTIONS) {
+      break;
+    }
+
+    const mirrorX = hit.mirror.x2 - hit.mirror.x1;
+    const mirrorY = hit.mirror.y2 - hit.mirror.y1;
+    const mirrorLength = Math.hypot(mirrorX, mirrorY);
+    const normalX = -mirrorY / mirrorLength;
+    const normalY = mirrorX / mirrorLength;
+    const projection = directionX * normalX + directionY * normalY;
+    directionX -= 2 * projection * normalX;
+    directionY -= 2 * projection * normalY;
+    originX = hitX + directionX * RAY_EPSILON;
+    originY = hitY + directionY * RAY_EPSILON;
+    remainingDistance -= RAY_EPSILON;
+    reflections += 1;
+  }
+
+  return segments;
+}
+
 function drawFloor() {
   const tileSize = 48;
   for (let y = 0; y < canvas.height; y += tileSize) {
@@ -183,6 +328,41 @@ function drawGlassBarrier(barrier) {
   context.stroke();
 }
 
+function drawMirror(mirror) {
+  context.save();
+  context.lineCap = "round";
+  context.shadowColor = "rgba(152, 235, 255, 0.8)";
+  context.shadowBlur = 10;
+  context.beginPath();
+  context.moveTo(mirror.x1, mirror.y1);
+  context.lineTo(mirror.x2, mirror.y2);
+  context.strokeStyle = "#46525f";
+  context.lineWidth = 12;
+  context.stroke();
+  context.strokeStyle = "#a8f3ff";
+  context.lineWidth = 5;
+  context.stroke();
+  context.restore();
+}
+
+function drawRay(segments) {
+  context.save();
+  context.lineCap = "round";
+  context.lineWidth = 2;
+  context.shadowColor = "rgba(244, 201, 93, 0.75)";
+  context.shadowBlur = 8;
+
+  for (const segment of segments) {
+    context.beginPath();
+    context.moveTo(segment.x1, segment.y1);
+    context.lineTo(segment.x2, segment.y2);
+    context.strokeStyle = segment.reflected ? "#ffad62" : "#f4c95d";
+    context.stroke();
+  }
+
+  context.restore();
+}
+
 function drawExit() {
   context.fillStyle = hasExited ? "rgba(89, 228, 167, 0.35)" : "rgba(89, 228, 167, 0.12)";
   context.fillRect(canvas.width - 20, 265, 20, 110);
@@ -198,15 +378,26 @@ function render() {
   context.clearRect(0, 0, canvas.width, canvas.height);
   drawFloor();
 
+  const aimX = mouse.x - player.x;
+  const aimY = mouse.y - player.y;
+  const aimLength = Math.hypot(aimX, aimY);
+  const directionX = aimLength > 0 ? aimX / aimLength : 1;
+  const directionY = aimLength > 0 ? aimY / aimLength : 0;
+  const raySegments = traceRay(player.x, player.y, directionX, directionY);
+  drawRay(raySegments);
+
   for (const wall of walls) {
     drawWall(wall);
   }
   for (const barrier of glassBarriers) {
     drawGlassBarrier(barrier);
   }
+  for (const mirror of mirrors) {
+    drawMirror(mirror);
+  }
   drawExit();
 
-  const aimAngle = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+  const aimAngle = Math.atan2(directionY, directionX);
 
   context.save();
   context.translate(player.x, player.y);
