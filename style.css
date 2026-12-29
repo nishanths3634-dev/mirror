@@ -1,0 +1,28 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: #101018;
+}
+
+main {
+  width: min(100%, 960px);
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #191923;
+  border: 1px solid #454555;
+}
